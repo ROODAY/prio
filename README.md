@@ -14,3 +14,4 @@ Post MVP
 - auto sync on every modification
 - Support multiple taskserver connections
 - Implement tasksh review
+- pin/touch/biometric lock
