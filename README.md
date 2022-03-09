@@ -21,6 +21,7 @@ MVP
 - Ability to delete tasks instead of just completing them
 - Low friction, needs to be as simple as google tasks
 - Sorting options in addition to filtering
+- Adhere to this spec: https://taskwarrior.org/docs/design/client.html
 
 Post MVP
 - light/dark mode support
@@ -33,3 +34,4 @@ Post MVP
 - pin/touch/biometric lock
 - Hard mode, where it forces you to fill out all/certain fields before saving a task. Maybe a medium mode where it warns you before you exit the task that there are fields to fill out. Needs to be configurable so you can set what fields you want. Could be integrated with the review system.
 - For stuff like configurable fields for hard mode, where do store this data? Does taskserver allow us to store arbitrary data?
+- Eventually move to a custom backend that is easier to setup, and provide a hosted solution for users who don't want to roll their own
