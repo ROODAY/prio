@@ -1,10 +1,21 @@
 # Envoy
-Envoy is a cross-platform Taskwarrior client that runs on Web, Android, iOS, Windows, and MacOs.
+Envoy is a cross-platform Taskwarrior client that runs on Web, Android, iOS, Windows, and MacOS.
 
+## Development
+### Prerequisites
+Make sure you have Node/npm and expo (`npm install -g expo-cli`). Then run `npm install` in the root directory.
 
-## notes
-- Use this https://microsoft.github.io/react-native-windows/
-- and this https://developer.microsoft.com/en-us/fluentui#/
+### Running locally
+```
+- npm start # you can open iOS, Android, or web from here, or run them directly with the commands below.
+- npm run android
+- npm run ios # requires an iOS device or macOS for access to an iOS simulator
+- npm run web
+```
+
+## Ideas
+- Use this for desktop apps: https://microsoft.github.io/react-native-windows/
+- Use this for design: https://developer.microsoft.com/en-us/fluentui#/
 - Copy views from Foreground as MVP
 
 Post MVP
