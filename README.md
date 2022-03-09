@@ -22,6 +22,7 @@ MVP
 - Low friction, needs to be as simple as google tasks
 - Sorting options in addition to filtering
 - Adhere to this spec: https://taskwarrior.org/docs/design/client.html
+- Example client, we'll need to make one in TS: https://github.com/aaschmid/taskwarrior-java-client
 
 Post MVP
 - light/dark mode support
