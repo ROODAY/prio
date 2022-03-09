@@ -14,15 +14,22 @@ Make sure you have Node/npm and expo (`npm install -g expo-cli`). Then run `npm 
 ```
 
 ## Ideas
-- Use this for desktop apps: https://microsoft.github.io/react-native-windows/
+MVP
+- Target Android and Web
 - Use this for design: https://developer.microsoft.com/en-us/fluentui#/
 - Copy views from Foreground as MVP
+- Ability to delete tasks instead of just completing them
+- Low friction, needs to be as simple as google tasks
+- Sorting options in addition to filtering
 
 Post MVP
 - light/dark mode support
+- Use this for desktop apps: https://microsoft.github.io/react-native-windows/
 - UDA support
 - raw json edit support
 - auto sync on every modification
 - Support multiple taskserver connections
 - Implement tasksh review
 - pin/touch/biometric lock
+- Hard mode, where it forces you to fill out all/certain fields before saving a task. Maybe a medium mode where it warns you before you exit the task that there are fields to fill out. Needs to be configurable so you can set what fields you want. Could be integrated with the review system.
+- For stuff like configurable fields for hard mode, where do store this data? Does taskserver allow us to store arbitrary data?
