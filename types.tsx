@@ -9,14 +9,24 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 declare global {
   namespace ReactNavigation {
-    interface RootParamList extends RootStackParamList {}
+    interface RootParamList extends RootStackParamList { }
   }
 }
 
+type Task = {
+  _id?: string;
+  description: string;
+  priority: string;
+  dueDate: string;
+  notes: string;
+}
+
 export type RootStackParamList = {
-  Root: NavigatorScreenParams<RootTabParamList> | undefined;
+  TaskList: undefined;
   Modal: undefined;
   NotFound: undefined;
+  AddTask: undefined;
+  ViewTask: { task: Task };
 };
 
 export type RootStackScreenProps<Screen extends keyof RootStackParamList> = NativeStackScreenProps<
