@@ -1,27 +1,31 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { Input, Button } from 'react-native-elements';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 
 import EditScreenInfo from '../components/EditScreenInfo';
 import { Text, View } from '../components/Themed';
 import Config from '../constants/Config';
 import { RootStackParamList, Task } from '../types';
+import { SyncApiServiceContext } from '../api/SyncApiService';
 
 const emptyTask: Task = {
   status: 'pending',
   uuid: uuidv4(),
   owner: '',
   entry: new Date(),
-  title: ''
+  title: '',
+  id: uuidv4()
 }
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
   const [taskData, setTaskData] = useState<Task>(emptyTask);
   const [userId, setUserId] = useState("");
+  const syncApiService = useContext(SyncApiServiceContext);
 
   useEffect(() => {
     const loadUserId = async () => {
@@ -38,14 +42,16 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
   }, []);
 
   const uploadTask = async () => {
-    await fetch(`${Config.API_BASE_URL}/tasks/add`, {
-      method: "POST",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ ...taskData, owner: userId }),
-    }).catch(err => alert(err));
+    syncApiService!.createTask({ ...taskData, owner: userId });
+    // await fetch(`${Config.API_BASE_URL}/tasks/add`, {
+    //   method: "POST",
+    //   mode: "cors",
+    //   headers: {
+    //     "Content-Type": "application/json"
+    //   },
+    //   body: JSON.stringify({ ...taskData, owner: userId }),
+    // }).catch(err => alert(err));
+    syncApiService.client.sync();
     navigation.goBack();
   }
 

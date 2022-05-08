@@ -1,17 +1,19 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { ListItem, Button, FAB } from "react-native-elements";
+import { ListItem, FAB } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
 
 import { Text, View } from '../components/Themed';
-import Config from "../constants/Config";
 import { RootTabScreenProps } from '../types';
+import { useTasks } from "../api/SyncApiService";
 
 const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [userId, setUserId] = useState("");
+
+  const boundTasks = useTasks();
+  console.log("boundTasks", boundTasks)
 
   useEffect(() => {
     const loadUserId = async () => {
@@ -28,33 +30,13 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
     loadUserId();
   }, []);
 
-  const loadTasks = () =>
-    fetch(`${Config.API_BASE_URL}/tasks`, {
-      method: "GET",
-      headers: {
-        "Authorization": userId
-      }
-    })
-      .then(res => { console.log(res); return res.json() })
-      .then(tasks => setTasks(tasks))
-      .catch(err => console.error(err))
-      .finally(() => setLoading(false));
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      loadTasks();
-    });
-    loadTasks();
-    return unsubscribe;
-  }, [navigation, userId]);
-
   return (
-    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>
+    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => {/*loadTasks*/ }} />}>
       <Text style={styles.title}>Tasks</Text>
       {loading ? <Text>Loading...</Text> : (
         <View>
           {
-            tasks.map((task, i) => (
+            boundTasks.map((task, i) => (
               <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { task })}>
                 <ListItem.Content>
                   <ListItem.Title>{task.title}</ListItem.Title>
