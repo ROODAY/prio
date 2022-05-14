@@ -20,7 +20,7 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
   }, [boundTasks])
 
   useEffect(() => {
-    console.log("context tasks", tasks)
+    //console.log("context tasks", tasks)
   }, [tasks])
 
   useEffect(() => {
@@ -44,7 +44,7 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
       {loading ? <Text>Loading...</Text> : (
         <View>
           {
-            tasks.map((task, i) => (
+            boundTasks.map((task, i) => (
               <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { task })}>
                 <ListItem.Content>
                   <ListItem.Title>{task.title}</ListItem.Title>

@@ -56,7 +56,7 @@ export class LocalStoreApiService implements LocalStoreAdapter<Task> {
           undefined,
           (_, { rows: { _array } }) => {
             const clientDoc = _array.reduce((_, cur) => cur, undefined);
-            if (clientDoc !== undefined) console.log("from db:", JSON.parse(clientDoc.payload));
+            //if (clientDoc !== undefined) console.log("from db:", JSON.parse(clientDoc.payload));
             // @ts-ignore
             resolve(clientDoc !== undefined ? JSON.parse(clientDoc.payload) as ClientDoc<Task> : undefined);
           }

@@ -20,6 +20,10 @@ export default function App() {
     loadInitialTasks();
   }, [])
 
+  useEffect(() => {
+    //console.log("received new tasks at root", tasks)
+  }, [tasks]);
+
   if (!isLoadingComplete) {
     return null;
   } else {

@@ -13,7 +13,6 @@ import { RootStackParamList } from '../types';
 const ViewTaskScreen = ({ route, navigation }: NativeStackScreenProps<RootStackParamList, "ViewTask">) => {
   const { task } = route.params;
   const syncApiService = useContext(SyncApiServiceContext);
-  console.log("task", task)
 
   const deleteTask = async () => {
     syncApiService.deleteTaskById(task.id);
@@ -21,6 +20,8 @@ const ViewTaskScreen = ({ route, navigation }: NativeStackScreenProps<RootStackP
     //   method: "DELETE",
     //   mode: "cors",
     // }).catch(err => alert(err));
+    //const newTasks = await syncApiService.client.sync();
+    // console.log("deleted a task", newTasks)
     navigation.goBack();
   }
 

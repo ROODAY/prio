@@ -42,7 +42,8 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
   }, []);
 
   const uploadTask = async () => {
-    syncApiService!.createTask({ ...taskData, owner: userId, id: uuidv4() });
+    const something = syncApiService.createTask({ ...taskData, owner: userId, id: uuidv4() });
+    //console.log("returned from create", something)
     // await fetch(`${Config.API_BASE_URL}/tasks/add`, {
     //   method: "POST",
     //   mode: "cors",
@@ -51,8 +52,9 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
     //   },
     //   body: JSON.stringify({ ...taskData, owner: userId }),
     // }).catch(err => alert(err));
-    setTasks(await syncApiService.client.sync());
-    //console.log("new tasks", newTasks)
+    //const newTasks = await syncApiService.client.sync();
+    // //console.log("created a task", newTasks)
+    // setTasks(newTasks);
     navigation.goBack();
   }
 
