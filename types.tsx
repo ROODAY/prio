@@ -23,7 +23,6 @@ export type Status = "pending"
 
 export type Task = {
   status: Status;
-  uuid: UUID;
   id: UUID; // for diff sync
   owner: UUID;
   entry: Date;

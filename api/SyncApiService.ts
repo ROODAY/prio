@@ -8,11 +8,13 @@ import { bind } from "@react-rxjs/core";
 
 export class SyncApiService {
   client: DiffPatchSyncClient<Task>;
+  //syncedTasks: Observable<Task[]>;
 
   constructor(private api: any, private localStore: LocalStoreApiService) {
     this.client = new DiffPatchSyncClient<Task>(this.syncWithRemoteCallback, localStore);
-    this.client.initData()//.then(_ => this.client.syncPeriodically(2000))
-    this.client.sync();
+    this.client.initData()//.then(_ => this.client.syncPeriodically(2000));
+    //this.syncedTasks = this.client.subscribeToChanges();
+    //this.client.sync();
   }
 
   getAllTasks(): Observable<Task[]> {
@@ -46,5 +48,15 @@ export class SyncApiService {
 }
 
 const syncApiService: SyncApiService = new SyncApiService(true, new LocalStoreApiService());
-export const [useTasks] = bind(syncApiService.getAllTasks(), []);
+
+type TasksContextType = {
+  tasks: Task[];
+  setTasks: React.Dispatch<React.SetStateAction<Task[]>>
+}
+
+export const TasksContext = React.createContext<TasksContextType>({
+  tasks: [],
+  setTasks: () => { },
+})
+export const [useTasks] = bind(syncApiService.client.subscribeToChanges(), []);
 export const SyncApiServiceContext = React.createContext<SyncApiService>(syncApiService)

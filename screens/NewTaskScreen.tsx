@@ -11,21 +11,21 @@ import EditScreenInfo from '../components/EditScreenInfo';
 import { Text, View } from '../components/Themed';
 import Config from '../constants/Config';
 import { RootStackParamList, Task } from '../types';
-import { SyncApiServiceContext } from '../api/SyncApiService';
+import { SyncApiServiceContext, TasksContext } from '../api/SyncApiService';
 
 const emptyTask: Task = {
   status: 'pending',
-  uuid: uuidv4(),
   owner: '',
   entry: new Date(),
   title: '',
-  id: uuidv4()
+  id: ''
 }
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
   const [taskData, setTaskData] = useState<Task>(emptyTask);
   const [userId, setUserId] = useState("");
   const syncApiService = useContext(SyncApiServiceContext);
+  const { setTasks } = useContext(TasksContext);
 
   useEffect(() => {
     const loadUserId = async () => {
@@ -42,7 +42,7 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
   }, []);
 
   const uploadTask = async () => {
-    syncApiService!.createTask({ ...taskData, owner: userId });
+    syncApiService!.createTask({ ...taskData, owner: userId, id: uuidv4() });
     // await fetch(`${Config.API_BASE_URL}/tasks/add`, {
     //   method: "POST",
     //   mode: "cors",
@@ -51,7 +51,8 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
     //   },
     //   body: JSON.stringify({ ...taskData, owner: userId }),
     // }).catch(err => alert(err));
-    syncApiService.client.sync();
+    setTasks(await syncApiService.client.sync());
+    //console.log("new tasks", newTasks)
     navigation.goBack();
   }
 

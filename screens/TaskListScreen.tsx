@@ -1,19 +1,27 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ListItem, FAB } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
 
 import { Text, View } from '../components/Themed';
 import { RootTabScreenProps } from '../types';
-import { useTasks } from "../api/SyncApiService";
+import { TasksContext, useTasks } from "../api/SyncApiService";
 
 const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
   const [loading, setLoading] = useState<boolean>(false);
   const [userId, setUserId] = useState("");
 
+  const { tasks } = useContext(TasksContext);
+
   const boundTasks = useTasks();
-  console.log("boundTasks", boundTasks)
+  useEffect(() => {
+    console.log("boundTasks", boundTasks)
+  }, [boundTasks])
+
+  useEffect(() => {
+    console.log("context tasks", tasks)
+  }, [tasks])
 
   useEffect(() => {
     const loadUserId = async () => {
@@ -36,7 +44,7 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
       {loading ? <Text>Loading...</Text> : (
         <View>
           {
-            boundTasks.map((task, i) => (
+            tasks.map((task, i) => (
               <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { task })}>
                 <ListItem.Content>
                   <ListItem.Title>{task.title}</ListItem.Title>
