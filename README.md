@@ -1,5 +1,5 @@
-# Envoy
-Envoy is a cross-platform Taskwarrior client that runs on Web, Android, iOS, Windows, and MacOS.
+# Prio
+Prio is a cross-platform Taskwarrior client that runs on Web, Android, iOS, Windows, and MacOS.
 
 ## Development
 ### Prerequisites
@@ -36,3 +36,8 @@ Post MVP
 - Hard mode, where it forces you to fill out all/certain fields before saving a task. Maybe a medium mode where it warns you before you exit the task that there are fields to fill out. Needs to be configurable so you can set what fields you want. Could be integrated with the review system.
 - For stuff like configurable fields for hard mode, where do store this data? Does taskserver allow us to store arbitrary data?
 - Eventually move to a custom backend that is easier to setup, and provide a hosted solution for users who don't want to roll their own
+
+
+
+## TODO
+- rip out diffsync, instead use a queue of diffs. Whenever a change happens, diff the task and apply diff locally. Store diff in a queue and if connection exists, apply the diff/post request, and upon success returned from request, dequeue. Empty queue means fully synced. This can be improved in the future by storing diffs serverside with timestamps (like git) and replay diffs based on timestamp

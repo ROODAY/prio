@@ -1,61 +1,48 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { ListItem, Button, FAB } from "react-native-elements";
+import { ListItem, FAB } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
+import { Collection, CollectionChangeSet } from "realm";
+import { RealmContext } from "../components/realm";
 
 import { Text, View } from '../components/Themed';
-import Config from "../constants/Config";
-import { RootTabScreenProps } from '../types';
+import { Task, RootTabScreenProps } from '../types';
 
 const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [userId, setUserId] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [tasks, setTasks] = useState<Collection<Task> | undefined>(undefined);
+  const realm = useContext(RealmContext);
 
   useEffect(() => {
-    const loadUserId = async () => {
+    if (realm) {
+      const tasks = realm.objects<Task>("Task");
+      const listener = (tasks: Collection<Task>, _changes: CollectionChangeSet) => {
+        setTasks(tasks);
+      }
+      tasks.addListener(listener);
+      setTasks(tasks);
+    }
+  }, [realm])
 
-      try {
-        const userId = await AsyncStorage.getItem('userId')
-        if (userId !== null) {
-          setUserId(userId);
+  // onPress={() => navigation.navigate("ViewTask", { task })}
+  return (
+    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => {
+      {
+        if (realm) {
+          setLoading(true)
+          setTasks(realm.objects<Task>("Task"))
+          setLoading(false)
         }
-      } catch (e) {
-        console.error(e);
       }
     }
-    loadUserId();
-  }, []);
-
-  const loadTasks = () =>
-    fetch(`${Config.API_BASE_URL}/tasks`, {
-      method: "GET",
-      headers: {
-        "Authorization": userId
-      }
-    })
-      .then(res => { console.log(res); return res.json() })
-      .then(tasks => setTasks(tasks))
-      .catch(err => console.error(err))
-      .finally(() => setLoading(false));
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      loadTasks();
-    });
-    loadTasks();
-    return unsubscribe;
-  }, [navigation, userId]);
-
-  return (
-    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>
+    } />}>
       <Text style={styles.title}>Tasks</Text>
-      {loading ? <Text>Loading...</Text> : (
+      {(tasks === undefined) ? <Text>Loading...</Text> : (
         <View>
           {
             tasks.map((task, i) => (
-              <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { task })}>
+              <ListItem key={i} bottomDivider >
                 <ListItem.Content>
                   <ListItem.Title>{task.title}</ListItem.Title>
                   <ListItem.Subtitle>{task.status}</ListItem.Subtitle>

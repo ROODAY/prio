@@ -1,27 +1,21 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { Input, Button } from 'react-native-elements';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
+import { ObjectId } from 'bson';
 
-import EditScreenInfo from '../components/EditScreenInfo';
 import { Text, View } from '../components/Themed';
-import Config from '../constants/Config';
-import { RootStackParamList, Task } from '../types';
-
-const emptyTask: Task = {
-  status: 'pending',
-  uuid: uuidv4(),
-  owner: '',
-  entry: new Date(),
-  title: ''
-}
+import { Task, RootStackParamList } from '../types';
+import { realmApp, RealmContext } from '../components/realm';
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
-  const [taskData, setTaskData] = useState<Task>(emptyTask);
+  const [taskData, setTaskData] = useState<Task>(new Task('', realmApp.currentUser?.id || ""));
   const [userId, setUserId] = useState("");
+  const realm = useContext(RealmContext);
 
   useEffect(() => {
     const loadUserId = async () => {
@@ -38,15 +32,14 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
   }, []);
 
   const uploadTask = async () => {
-    await fetch(`${Config.API_BASE_URL}/tasks/add`, {
-      method: "POST",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ ...taskData, owner: userId }),
-    }).catch(err => alert(err));
-    navigation.goBack();
+    if (realm) {
+      realm.write(() => {
+        realm.create("Task", taskData);
+      });
+      navigation.goBack();
+    } else {
+      console.error("wait for the realm to open!")
+    }
   }
 
   return (
