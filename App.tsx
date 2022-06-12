@@ -6,33 +6,34 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import useCachedResources from './hooks/useCachedResources';
 import useColorScheme from './hooks/useColorScheme';
 import Navigation from './navigation';
-import { Task } from './types';
-import { SyncApiServiceContext, TasksContext } from './api/SyncApiService';
+
+
+
+import GoogleSignInButton from "./components/SignInWithGoogleButton";
+import RealmContext from './components/RealmContext';
+import { Button } from 'react-native-elements';
 
 export default function App() {
   const isLoadingComplete = useCachedResources();
   const colorScheme = useColorScheme();
-  const syncApiService = useContext(SyncApiServiceContext);
-  const [tasks, setTasks] = useState<Task[]>([]);
-
-  useEffect(() => {
-    const loadInitialTasks = async () => setTasks(await syncApiService.client.sync());
-    loadInitialTasks();
-  }, [])
-
-  useEffect(() => {
-    //console.log("received new tasks at root", tasks)
-  }, [tasks]);
+  const realm = useContext(RealmContext);
+  const [loggedIn, setLoggedIn] = useState(false);
 
   if (!isLoadingComplete) {
     return null;
   } else {
     return (
       <SafeAreaProvider>
-        <TasksContext.Provider value={{ tasks, setTasks }}>
-          <Navigation colorScheme={colorScheme} />
-          <StatusBar />
-        </TasksContext.Provider>
+        <Navigation colorScheme={colorScheme} />
+        <StatusBar />
+        {loggedIn ? (
+          <Button onPress={async () => {
+            await realm.currentUser!.logOut()
+            setLoggedIn(false);
+          }} title="Logout" />
+        ) : (
+          <GoogleSignInButton onLogin={() => setLoggedIn(true)} />
+        )}
       </SafeAreaProvider>
     );
   }

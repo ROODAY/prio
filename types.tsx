@@ -6,6 +6,7 @@
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ObjectId } from 'bson';
 
 declare global {
   namespace ReactNavigation {
@@ -21,10 +22,10 @@ export type Status = "pending"
   | "waiting"
   | "recurring";
 
-export type Task = {
+export class Task {
   status: Status;
-  id: UUID; // for diff sync
-  owner: UUID;
+  _id: ObjectId;
+  owner: string;
   entry: Date;
   title: string;
   start?: Date;
@@ -44,6 +45,48 @@ export type Task = {
   tags?: string[];
   description?: string;
   UDA?: object;
+
+  constructor(
+    title: string,
+    owner: string,
+    status: Status = "pending",
+    id = new ObjectId(),
+  ) {
+    this.owner = owner;
+    this._id = id;
+    this.title = title;
+    this.status = status;
+    this.entry = new Date();
+  }
+
+  static schema = {
+    name: 'Task',
+    properties: {
+      _id: 'objectId',
+      status: 'string',
+      owner: 'string',
+      entry: 'date',
+      title: 'string',
+      start: 'date',
+      end: 'date',
+      due: 'date',
+      until: 'date',
+      wait: 'date',
+      modified: 'date',
+      scheduled: 'date',
+      recur: 'string',
+      mask: 'string',
+      imask: 'int',
+      parent: 'objectId',
+      project: 'string',
+      priority: 'string',
+      depends: "array",
+      tags: "array",
+      description: 'string',
+      UDA: 'string',
+    },
+    primaryKey: '_id',
+  };
 }
 
 export type DeletedTask = Omit<Task, "status" | "end" | "modified"> & {

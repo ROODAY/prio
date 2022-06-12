@@ -6,26 +6,37 @@ import { Input, Button } from 'react-native-elements';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
+import { ObjectId } from 'bson';
 
-import EditScreenInfo from '../components/EditScreenInfo';
 import { Text, View } from '../components/Themed';
-import Config from '../constants/Config';
-import { RootStackParamList, Task } from '../types';
-import { SyncApiServiceContext, TasksContext } from '../api/SyncApiService';
-
-const emptyTask: Task = {
-  status: 'pending',
-  owner: '',
-  entry: new Date(),
-  title: '',
-  id: ''
-}
+import { Task, RootStackParamList } from '../types';
+import RealmContext from '../components/RealmContext';
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
-  const [taskData, setTaskData] = useState<Task>(emptyTask);
+  const realmApp = useContext(RealmContext);
+  const [taskData, setTaskData] = useState<Task>(new Task('', realmApp.currentUser?.id || ""));
   const [userId, setUserId] = useState("");
-  const syncApiService = useContext(SyncApiServiceContext);
-  const { setTasks } = useContext(TasksContext);
+  const [realm, setRealm] = useState<Realm | null>(null);
+
+
+  useEffect(() => {
+    const openRealm = async () => {
+      try {
+        const config = {
+          schema: [Task.schema],
+          sync: {
+            user: realmApp.currentUser,
+            partitionValue: realmApp.currentUser?.id,
+          },
+        };
+        // @ts-ignore
+        setRealm(new Realm(config));
+      } catch (error) {
+        throw `Error opening realm: ${JSON.stringify(error, null, 2)}`;
+      }
+    }
+    openRealm();
+  }, []);
 
   useEffect(() => {
     const loadUserId = async () => {
@@ -42,20 +53,14 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
   }, []);
 
   const uploadTask = async () => {
-    const something = syncApiService.createTask({ ...taskData, owner: userId, id: uuidv4() });
-    //console.log("returned from create", something)
-    // await fetch(`${Config.API_BASE_URL}/tasks/add`, {
-    //   method: "POST",
-    //   mode: "cors",
-    //   headers: {
-    //     "Content-Type": "application/json"
-    //   },
-    //   body: JSON.stringify({ ...taskData, owner: userId }),
-    // }).catch(err => alert(err));
-    //const newTasks = await syncApiService.client.sync();
-    // //console.log("created a task", newTasks)
-    // setTasks(newTasks);
-    navigation.goBack();
+    if (realm) {
+      realm.write(() => {
+        realm.create("Task", taskData);
+      });
+      navigation.goBack();
+    } else {
+      console.error("wait for the realm to open!")
+    }
   }
 
   return (
