@@ -10,33 +10,12 @@ import { ObjectId } from 'bson';
 
 import { Text, View } from '../components/Themed';
 import { Task, RootStackParamList } from '../types';
-import RealmContext from '../components/RealmContext';
+import { realmApp, RealmContext } from '../components/realm';
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
-  const realmApp = useContext(RealmContext);
   const [taskData, setTaskData] = useState<Task>(new Task('', realmApp.currentUser?.id || ""));
   const [userId, setUserId] = useState("");
-  const [realm, setRealm] = useState<Realm | null>(null);
-
-
-  useEffect(() => {
-    const openRealm = async () => {
-      try {
-        const config = {
-          schema: [Task.schema],
-          sync: {
-            user: realmApp.currentUser,
-            partitionValue: realmApp.currentUser?.id,
-          },
-        };
-        // @ts-ignore
-        setRealm(new Realm(config));
-      } catch (error) {
-        throw `Error opening realm: ${JSON.stringify(error, null, 2)}`;
-      }
-    }
-    openRealm();
-  }, []);
+  const realm = useContext(RealmContext);
 
   useEffect(() => {
     const loadUserId = async () => {

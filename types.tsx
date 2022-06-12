@@ -7,6 +7,7 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ObjectId } from 'bson';
+import Realm from "realm";
 
 declare global {
   namespace ReactNavigation {
@@ -23,8 +24,8 @@ export type Status = "pending"
   | "recurring";
 
 export class Task {
-  status: Status;
   _id: ObjectId;
+  status: Status;
   owner: string;
   entry: Date;
   title: string;
@@ -52,40 +53,41 @@ export class Task {
     status: Status = "pending",
     id = new ObjectId(),
   ) {
-    this.owner = owner;
     this._id = id;
-    this.title = title;
     this.status = status;
+    this.owner = owner;
     this.entry = new Date();
+    this.title = title;
   }
 
   static schema = {
     name: 'Task',
+    primaryKey: '_id',
     properties: {
       _id: 'objectId',
       status: 'string',
       owner: 'string',
       entry: 'date',
       title: 'string',
-      start: 'date',
-      end: 'date',
-      due: 'date',
-      until: 'date',
-      wait: 'date',
-      modified: 'date',
-      scheduled: 'date',
-      recur: 'string',
-      mask: 'string',
-      imask: 'int',
-      parent: 'objectId',
-      project: 'string',
-      priority: 'string',
-      depends: "array",
-      tags: "array",
-      description: 'string',
-      UDA: 'string',
-    },
-    primaryKey: '_id',
+      start: 'date?',
+      end: 'date?',
+      due: 'date?',
+      until: 'date?',
+      wait: 'date?',
+      modified: 'date?',
+      scheduled: 'date?',
+      recur: 'string?',
+      mask: 'string?',
+      imask: 'int?',
+      parent: 'objectId?',
+      project: 'string?',
+      priority: 'string?',
+      // depends: "objectId[]?",
+      // tags: "string[]?",
+      description: 'string?',
+      UDA: 'string?',
+      test: "string?"
+    }
   };
 }
 

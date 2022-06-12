@@ -5,7 +5,8 @@ import {
   statusCodes
 } from "@react-native-google-signin/google-signin";
 import Realm from "realm";
-import RealmContext from "./RealmContext";
+import { realmApp } from "./realm";
+import { Task } from "../types";
 
 
 // Configure Google Auth
@@ -22,7 +23,6 @@ type GoogleSignInButtonProps = {
 
 const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({ onLogin }) => {
   const [signinInProgress, setSigninInProgress] = useState(false);
-  const realm = useContext(RealmContext);
 
   const signIn = async () => {
     setSigninInProgress(true);
@@ -34,9 +34,17 @@ const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({ onLogin }) => {
       // use Google ID token to sign into Realm
       // @ts-ignore: We're in a try/catch anyways here
       const credential = Realm.Credentials.google({ idToken });
-      const user = await realm.logIn(credential);
+      const user = await realmApp.logIn(credential);
+      const config = {
+        schema: [Task.schema],
+        sync: {
+          user: realmApp.currentUser,
+          partitionValue: realmApp.currentUser?.id,
+        },
+      };
       console.log("signed in as Realm user", user.id);
-      onLogin();
+      // @ts-ignore
+      onLogin(new Realm(config));
     } catch (error: any) {
       console.error("error", JSON.stringify(error))
       // handle errors

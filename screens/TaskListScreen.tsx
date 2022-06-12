@@ -4,37 +4,15 @@ import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ListItem, FAB } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
 import { Collection, CollectionChangeSet } from "realm";
-import RealmContext from "../components/RealmContext";
+import { RealmContext } from "../components/realm";
 
 import { Text, View } from '../components/Themed';
 import { Task, RootTabScreenProps } from '../types';
 
 const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
-  const [loading, setLoading] = useState<boolean>(false);
-  const [userId, setUserId] = useState("");
-  const [realm, setRealm] = useState<Realm | null>(null);
+  const [loading, setLoading] = useState(false);
   const [tasks, setTasks] = useState<Collection<Task> | undefined>(undefined);
-
-  const realmApp = useContext(RealmContext);
-
-  useEffect(() => {
-    const openRealm = async () => {
-      try {
-        const config = {
-          schema: [Task.schema],
-          sync: {
-            user: realmApp.currentUser,
-            partitionValue: realmApp.currentUser?.id,
-          },
-        };
-        // @ts-ignore
-        setRealm(new Realm(config));
-      } catch (error) {
-        throw `Error opening realm: ${JSON.stringify(error, null, 2)}`;
-      }
-    }
-    openRealm();
-  }, []);
+  const realm = useContext(RealmContext);
 
   useEffect(() => {
     if (realm) {
@@ -45,40 +23,22 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
       tasks.addListener(listener);
       setTasks(tasks);
     }
-
-    return () => {
-      if (realm) {
-        realm.removeAllListeners();
-      }
-    }
   }, [realm])
 
-  useEffect(() => {
-    const loadUserId = async () => {
-
-      try {
-        const userId = await AsyncStorage.getItem('userId')
-        if (userId !== null) {
-          setUserId(userId);
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    loadUserId();
-  }, []);
   // onPress={() => navigation.navigate("ViewTask", { task })}
   return (
     <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => {
       {
         if (realm) {
+          setLoading(true)
           setTasks(realm.objects<Task>("Task"))
+          setLoading(false)
         }
       }
     }
     } />}>
       <Text style={styles.title}>Tasks</Text>
-      {(loading || tasks === undefined) ? <Text>Loading...</Text> : (
+      {(tasks === undefined) ? <Text>Loading...</Text> : (
         <View>
           {
             tasks.map((task, i) => (
