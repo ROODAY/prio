@@ -42,12 +42,15 @@
         "react-native-vector-icons": "^9.1.0",
         "react-native-web": "0.17.1",
         "realm": "^10.19.1",
+        "reflect-metadata": "^0.1.13",
         "rxjs": "~6.3.3",
         "rxjs-compat": "^6.5.3",
+        "typeorm": "^0.3.6",
         "uuid": "^8.3.2"
     },
     "devDependencies": {
         "@babel/core": "^7.12.9",
+        "@types/node": "^17.0.42",
         "@types/react": "~17.0.21",
         "@types/react-native": "~0.64.12",
         "jest": "^26.6.3",

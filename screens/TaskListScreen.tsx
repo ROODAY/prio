@@ -1,18 +1,15 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ListItem, FAB } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
-import { Collection, CollectionChangeSet } from "realm";
-import { RealmContext } from "../components/realm";
 
 import { Text, View } from '../components/Themed';
-import { Task, RootTabScreenProps } from '../types';
+import Task from "../entities/Task";
+import { RootTabScreenProps } from '../types';
 
 const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
   const [loading, setLoading] = useState(false);
-  const [tasks, setTasks] = useState<Collection<Task> | undefined>(undefined);
-  const realm = useContext(RealmContext);
+  const [tasks, setTasks] = useState<Task[]>([]);
 
   useEffect(() => {
     if (realm) {
