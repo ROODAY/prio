@@ -1,3 +1,4 @@
+import React from "react";
 import Task from "../../entities/Task";
 
 /**
@@ -14,3 +15,5 @@ export default interface StorageLayer {
 
   deleteTaskById(id: string): Promise<void>;
 }
+
+export const StorageLayerContext = React.createContext<StorageLayer | undefined>(undefined);

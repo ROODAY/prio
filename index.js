@@ -1,5 +1,4 @@
 import { registerRootComponent } from 'expo';
-import "reflect-metadata";
 
 import App from './App';
 

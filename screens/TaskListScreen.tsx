@@ -2,44 +2,42 @@ import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ListItem, FAB } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
+import { StorageLayerContext } from "../api/storage/StorageLayer";
 
 import { Text, View } from '../components/Themed';
 import Task from "../entities/Task";
 import { RootTabScreenProps } from '../types';
 
 const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const storageLayer = useContext(StorageLayerContext);
 
-  useEffect(() => {
-    if (realm) {
-      const tasks = realm.objects<Task>("Task");
-      const listener = (tasks: Collection<Task>, _changes: CollectionChangeSet) => {
-        setTasks(tasks);
-      }
-      tasks.addListener(listener);
+  const loadTasks = async () => {
+    setLoading(true);
+    console.log("load tasks")
+    const tasks = await storageLayer?.getAllTasks();
+    console.log("tasks", tasks)
+    if (tasks !== undefined) {
       setTasks(tasks);
     }
-  }, [realm])
+    setLoading(false);
+  }
 
-  // onPress={() => navigation.navigate("ViewTask", { task })}
+  useEffect(() => {
+    loadTasks();
+    const unsubscribe = navigation.addListener('focus', loadTasks);
+    return unsubscribe;
+  }, [])
+
   return (
-    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => {
-      {
-        if (realm) {
-          setLoading(true)
-          setTasks(realm.objects<Task>("Task"))
-          setLoading(false)
-        }
-      }
-    }
-    } />}>
+    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>
       <Text style={styles.title}>Tasks</Text>
-      {(tasks === undefined) ? <Text>Loading...</Text> : (
+      {loading ? <Text>Loading...</Text> : (
         <View>
           {
             tasks.map((task, i) => (
-              <ListItem key={i} bottomDivider >
+              <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { task })}>
                 <ListItem.Content>
                   <ListItem.Title>{task.title}</ListItem.Title>
                   <ListItem.Subtitle>{task.status}</ListItem.Subtitle>

@@ -33,7 +33,7 @@ export class SQLiteStorageLayer implements StorageLayer {
 
 
 const SQLiteStorageLayerFactory = async (): Promise<SQLiteStorageLayer> => {
-  const dataSource = await new DataSource({
+  const dataSource = new DataSource({
     database: "prioTasks",
     driver: require('expo-sqlite'),
     entities: [
@@ -41,7 +41,8 @@ const SQLiteStorageLayerFactory = async (): Promise<SQLiteStorageLayer> => {
     ],
     synchronize: true,
     type: "expo",
-  }).initialize();
+  })
+  dataSource.initialize();
   return new SQLiteStorageLayer(dataSource);
 }
 
