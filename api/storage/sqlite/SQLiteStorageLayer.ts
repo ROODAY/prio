@@ -15,7 +15,7 @@ export class SQLiteStorageLayer implements StorageLayer {
   }
 
   async getAllTasks(): Promise<Task[]> {
-    return await this.taskRepository.find();
+    return await this.taskRepository.find() ?? [];
   }
 
   async getTaskById(id: string): Promise<Task | null> {
@@ -42,7 +42,7 @@ const SQLiteStorageLayerFactory = async (): Promise<SQLiteStorageLayer> => {
     synchronize: true,
     type: "expo",
   })
-  dataSource.initialize();
+  await dataSource.initialize();
   return new SQLiteStorageLayer(dataSource);
 }
 

@@ -1,4 +1,3 @@
-
 import "reflect-metadata";
 import React, { useContext, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
@@ -9,6 +8,7 @@ import useColorScheme from './hooks/useColorScheme';
 import Navigation from './navigation';
 
 import { Button } from 'react-native-elements';
+import { Text } from './components/Themed';
 import StorageLayer, { StorageLayerContext } from './api/storage/StorageLayer';
 import SQLiteStorageLayerFactory from './api/storage/sqlite/SQLiteStorageLayer';
 
@@ -32,8 +32,12 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <StorageLayerContext.Provider value={storageLayer}>
-          <Navigation colorScheme={colorScheme} />
-          <StatusBar />
+          {storageLayer === undefined ? <Text>Loading...</Text> : (
+            <>
+              <Navigation colorScheme={colorScheme} />
+              <StatusBar />
+            </>
+          )}
         </StorageLayerContext.Provider>
       </SafeAreaProvider>
     );

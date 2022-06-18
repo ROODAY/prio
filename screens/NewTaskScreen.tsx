@@ -11,11 +11,10 @@ import Task from '../entities/Task';
 import { StorageLayerContext } from '../api/storage/StorageLayer';
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
-  const [task, setTask] = useState<Task>(new Task());
+  const [task, setTask] = useState<Task>(new Task("me"));
   const storageLayer = useContext(StorageLayerContext);
 
   const uploadTask = async () => {
-    console.log("storageLayer?", storageLayer!!)
     await storageLayer?.addTask(task);
     navigation.goBack();
   }

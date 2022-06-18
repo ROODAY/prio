@@ -15,9 +15,7 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
 
   const loadTasks = async () => {
     setLoading(true);
-    console.log("load tasks")
     const tasks = await storageLayer?.getAllTasks();
-    console.log("tasks", tasks)
     if (tasks !== undefined) {
       setTasks(tasks);
     }
@@ -28,7 +26,7 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
     loadTasks();
     const unsubscribe = navigation.addListener('focus', loadTasks);
     return unsubscribe;
-  }, [])
+  }, [navigation])
 
   return (
     <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>

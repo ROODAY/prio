@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn } from "typeorm/browser";
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from "typeorm/browser";
 
 export type Status = "pending"
   | "deleted"
@@ -8,19 +8,30 @@ export type Status = "pending"
 
 @Entity('task')
 export default class Task {
+
+  constructor(owner?: string) {
+    this.owner = owner || "";
+  }
+
   @PrimaryGeneratedColumn("uuid")
   id!: string;
 
-  @Column("text")
+  @Column({
+    type: "text",
+    default: "pending"
+  })
   status!: string;
 
   @Column("text")
   owner!: string;
 
-  @Column("datetime")
+  @CreateDateColumn()
   entry!: Date;
 
-  @Column("text")
+  @Column({
+    type: "text",
+    default: ""
+  })
   title!: string;
 
   // @Column("datetime", { nullable: true })
@@ -68,7 +79,10 @@ export default class Task {
   // @Column({ nullable: true })
   // tags!: string[];
 
-  @Column("text", { nullable: true })
+  @Column({
+    type: "text",
+    default: ""
+  })
   description!: string;
 
   // @Column({ nullable: true })
