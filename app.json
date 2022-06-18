@@ -5,7 +5,7 @@
         "version": "1.0.0",
         "orientation": "portrait",
         "icon": "./assets/images/icon.png",
-        "scheme": "myapp",
+        "scheme": "prio",
         "userInterfaceStyle": "automatic",
         "splash": {
             "image": "./assets/images/splash.png",
@@ -19,20 +19,15 @@
             "**/*"
         ],
         "ios": {
-            "googleServicesFile": "./GoogleService-Info.plist",
             "supportsTablet": true
         },
         "android": {
-            "googleServicesFile": "./google-services.json",
             "adaptiveIcon": {
                 "foregroundImage": "./assets/images/adaptive-icon.png",
                 "backgroundColor": "#ffffff"
             },
             "package": "com.rooday.Prio"
         },
-        "plugins": [
-            "@react-native-google-signin/google-signin"
-        ],
         "web": {
             "favicon": "./assets/images/favicon.png"
         }

@@ -1,0 +1,90 @@
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from "typeorm/browser";
+
+export type Status = "pending"
+  | "deleted"
+  | "completed"
+  | "waiting"
+  | "recurring";
+
+@Entity('task')
+export default class Task {
+
+  constructor(owner?: string) {
+    this.owner = owner || "";
+  }
+
+  @PrimaryGeneratedColumn("uuid")
+  id!: string;
+
+  @Column({
+    type: "text",
+    default: "pending"
+  })
+  status!: string;
+
+  @Column("text")
+  owner!: string;
+
+  @CreateDateColumn()
+  entry!: Date;
+
+  @Column({
+    type: "text",
+    default: ""
+  })
+  title!: string;
+
+  // @Column("datetime", { nullable: true })
+  // start!: Date;
+
+  // @Column("datetime", { nullable: true })
+  // end!: Date;
+
+  // @Column("datetime", { nullable: true })
+  // due!: Date;
+
+  // @Column("datetime", { nullable: true })
+  // until!: Date;
+
+  // @Column("datetime", { nullable: true })
+  // wait!: Date;
+
+  // @Column("datetime", { nullable: true })
+  // modified!: Date;
+
+  // @Column("datetime", { nullable: true })
+  // scheduled!: Date;
+
+  // @Column("text", { nullable: true })
+  // recur!: string;
+
+  // @Column("text", { nullable: true })
+  // mask!: string;
+
+  // @Column({ nullable: true })
+  // imask!: number;
+
+  // @Column("text", { nullable: true })
+  // parent!: string;
+
+  // @Column("text", { nullable: true })
+  // project!: string;
+
+  // @Column("text", { nullable: true })
+  // priority!: string;
+
+  // @Column({ nullable: true })
+  // depends!: string[];
+
+  // @Column({ nullable: true })
+  // tags!: string[];
+
+  @Column({
+    type: "text",
+    default: ""
+  })
+  description!: string;
+
+  // @Column({ nullable: true })
+  // UDA!: object;
+}

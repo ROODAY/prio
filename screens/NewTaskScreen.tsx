@@ -4,55 +4,32 @@ import { useContext, useEffect, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { Input, Button } from 'react-native-elements';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import 'react-native-get-random-values';
-import { v4 as uuidv4 } from 'uuid';
-import { ObjectId } from 'bson';
 
 import { Text, View } from '../components/Themed';
-import { Task, RootStackParamList } from '../types';
-import { realmApp, RealmContext } from '../components/realm';
+import { RootStackParamList } from '../types';
+import Task from '../entities/Task';
+import { StorageLayerContext } from '../api/storage/StorageLayer';
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
-  const [taskData, setTaskData] = useState<Task>(new Task('', realmApp.currentUser?.id || ""));
-  const [userId, setUserId] = useState("");
-  const realm = useContext(RealmContext);
-
-  useEffect(() => {
-    const loadUserId = async () => {
-      try {
-        const userId = await AsyncStorage.getItem('userId')
-        if (userId !== null) {
-          setUserId(userId);
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    loadUserId();
-  }, []);
+  const [task, setTask] = useState<Task>(new Task("me"));
+  const storageLayer = useContext(StorageLayerContext);
 
   const uploadTask = async () => {
-    if (realm) {
-      realm.write(() => {
-        realm.create("Task", taskData);
-      });
-      navigation.goBack();
-    } else {
-      console.error("wait for the realm to open!")
-    }
+    await storageLayer?.addTask(task);
+    navigation.goBack();
   }
 
   return (
     <View style={styles.container}>
       <Input
         placeholder='Title'
-        value={taskData.title}
-        onChangeText={(title) => setTaskData({ ...taskData, title })}
+        value={task.title}
+        onChangeText={(title) => setTask({ ...task, title })}
       />
       <Input
         placeholder='Description'
-        value={taskData.description}
-        onChangeText={(description) => setTaskData({ ...taskData, description })}
+        value={task.description}
+        onChangeText={(description) => setTask({ ...task, description })}
       />
       <Button onPress={uploadTask} title="save" />
     </View>
