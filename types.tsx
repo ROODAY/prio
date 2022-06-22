@@ -45,7 +45,7 @@ export type RootStackParamList = {
   NotFound: undefined;
   AddTask: undefined;
   Settings: undefined;
-  ViewTask: { task: Task };
+  ViewTask: { taskId: string };
 };
 
 export type RootStackScreenProps<Screen extends keyof RootStackParamList> = NativeStackScreenProps<

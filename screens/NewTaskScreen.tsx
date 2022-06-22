@@ -31,7 +31,7 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
         value={task.description}
         onChangeText={(description) => setTask({ ...task, description })}
       />
-      <Button onPress={uploadTask} title="save" />
+      <Button onPress={uploadTask} title="Add" />
     </View>
   );
 }
