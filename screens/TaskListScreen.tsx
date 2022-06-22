@@ -29,13 +29,13 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
   }, [navigation])
 
   return (
-    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>
+    <View style={styles.container}>
       <Text style={styles.title}>Tasks</Text>
       {loading ? <Text>Loading...</Text> : (
-        <View>
+        <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>
           {
             tasks.map((task, i) => (
-              <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { task })}>
+              <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { taskId: task.id })}>
                 <ListItem.Content>
                   <ListItem.Title>{task.title}</ListItem.Title>
                   <ListItem.Subtitle>{task.status}</ListItem.Subtitle>
@@ -44,12 +44,12 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
               </ListItem>
             ))
           }
-        </View>
+        </ScrollView>
       )}
       <FAB onPress={() => navigation.navigate("AddTask")} placement="right" icon={
         <Icon name="plus" size={24} color="white" />
       } />
-    </ScrollView>
+    </View>
   );
 }
 
