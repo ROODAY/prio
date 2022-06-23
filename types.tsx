@@ -41,11 +41,13 @@ declare global {
 
 export type RootStackParamList = {
   TaskList: undefined;
+  "Completed Tasks": {} | undefined;
+  "Uncompleted Tasks": {} | undefined;
   Modal: undefined;
   NotFound: undefined;
-  AddTask: undefined;
+  "Add Task": undefined;
   Settings: undefined;
-  ViewTask: { taskId: string };
+  "View Task": { taskId: string };
 };
 
 export type RootStackScreenProps<Screen extends keyof RootStackParamList> = NativeStackScreenProps<

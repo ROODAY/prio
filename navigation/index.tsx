@@ -7,6 +7,7 @@ import { FontAwesome } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createDrawerNavigator } from '@react-navigation/drawer';
 import * as React from 'react';
 import { ColorSchemeName, Pressable } from 'react-native';
 import { Button } from "react-native-elements";
@@ -26,7 +27,7 @@ export default function Navigation({ colorScheme }: { colorScheme: ColorSchemeNa
     <NavigationContainer
       linking={LinkingConfiguration}
       theme={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <RootNavigator />
+      <DrawerNavigator />
     </NavigationContainer>
   );
 }
@@ -40,20 +41,34 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 function RootNavigator() {
   return (
     <Stack.Navigator>
-      <Stack.Screen name="TaskList" component={TaskListScreen} options={({ navigation }) => ({
-        title: "Prio",
-        headerRight: () => (
-          <Button title="Settings" onPress={() => navigation.navigate("Settings")} />
-        ),
-      })} />
-      <Stack.Screen name="NotFound" component={NotFoundScreen} options={{ title: 'Oops!' }} />
-      <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
+      <Stack.Screen name="TaskList" component={TaskListScreen} options={{ headerShown: false }} />
       <Stack.Group screenOptions={{ presentation: 'modal' }}>
-        <Stack.Screen name="AddTask" component={NewTaskScreen} />
+        <Stack.Screen name="Add Task" component={NewTaskScreen} />
       </Stack.Group>
       <Stack.Group screenOptions={{ presentation: 'modal' }}>
-        <Stack.Screen name="ViewTask" component={ViewTaskScreen} />
+        <Stack.Screen name="View Task" component={ViewTaskScreen} />
       </Stack.Group>
     </Stack.Navigator>
   );
 }
+
+// use RootStackParamList for type safety, propbs want to define in here
+const Drawer = createDrawerNavigator();
+const DrawerNavigator = () => (
+  <Drawer.Navigator>
+    <Drawer.Screen name="All Tasks" component={TaskListScreen} />
+    <Drawer.Screen name="Completed Tasks">
+      {props => <TaskListScreen {...props} predicate={(task) => task.status === "completed"} />}
+    </Drawer.Screen>
+    <Drawer.Screen name="Uncompleted Tasks">
+      {props => <TaskListScreen {...props} predicate={(task) => task.status !== "completed"} />}
+    </Drawer.Screen>
+    <Drawer.Screen name="Settings" component={SettingsScreen} />
+    <Drawer.Screen name="Add Task" component={NewTaskScreen} options={{
+      drawerItemStyle: { display: "none" }
+    }} />
+    <Drawer.Screen name="View Task" component={ViewTaskScreen} options={{
+      drawerItemStyle: { display: "none" }
+    }} />
+  </Drawer.Navigator>
+)
