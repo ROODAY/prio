@@ -8,7 +8,7 @@ import { Text, View } from '../components/Themed';
 import Task from '../entities/Task';
 import { RootStackParamList } from '../types';
 
-const ViewTaskScreen = ({ route, navigation }: NativeStackScreenProps<RootStackParamList, "ViewTask">) => {
+const ViewTaskScreen = ({ route, navigation }: NativeStackScreenProps<RootStackParamList, "View Task">) => {
   const [task, setTask] = useState<Task | undefined>(undefined);
   const storageLayer = useContext(StorageLayerContext);
 

@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from "typeorm/browser";
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Check } from "typeorm/browser";
 
 export type Status = "pending"
   | "deleted"
@@ -7,6 +7,7 @@ export type Status = "pending"
   | "recurring";
 
 @Entity('task')
+@Check(`"status" IN ('pending', 'deleted', 'completed', 'waiting', 'recurring')`)
 export default class Task {
 
   constructor(owner?: string) {
@@ -20,7 +21,7 @@ export default class Task {
     type: "text",
     default: "pending"
   })
-  status!: string;
+  status!: Status;
 
   @Column("text")
   owner!: string;

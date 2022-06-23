@@ -1,15 +1,24 @@
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ListItem, FAB, CheckBox } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
 import { StorageLayerContext } from "../api/storage/StorageLayer";
-import TaskListItem from "../components/TaskListItem";
+import TaskList from "../components/TaskList";
 
 import { Text, View } from '../components/Themed';
 import Task from "../entities/Task";
-import { RootTabScreenProps } from '../types';
+import { RootStackParamList, RootTabScreenProps } from '../types';
 
-const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
+type TaskListScreenProps = (
+  NativeStackScreenProps<RootStackParamList, "TaskList"> |
+  NativeStackScreenProps<RootStackParamList, "Completed Tasks"> |
+  NativeStackScreenProps<RootStackParamList, "Uncompleted Tasks">
+) & {
+  predicate?: (task: Task, index: number, array: Task[]) => boolean
+}
+
+const TaskListScreen = React.memo(({ navigation, predicate }: TaskListScreenProps) => {
   const [loading, setLoading] = useState(true);
   const [tasks, setTasks] = useState<Task[]>([]);
   const storageLayer = useContext(StorageLayerContext);
@@ -18,7 +27,7 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
     setLoading(true);
     const tasks = await storageLayer?.getAllTasks();
     if (tasks !== undefined) {
-      setTasks(tasks);
+      setTasks(predicate ? tasks.filter(predicate) : tasks);
     }
     setLoading(false);
   }
@@ -27,26 +36,21 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
     loadTasks();
     const unsubscribe = navigation.addListener('focus', loadTasks);
     return unsubscribe;
-  }, [navigation])
+  }, [navigation]);
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Tasks</Text>
-      {loading ? <Text>Loading...</Text> : (
-        <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>
-          {
-            tasks.map((task, i) => (
-              <TaskListItem key={i} task={task} taskOnPress={() => navigation.navigate("ViewTask", { taskId: task.id })}></TaskListItem>
-            ))
-          }
-        </ScrollView>
-      )}
-      <FAB onPress={() => navigation.navigate("AddTask")} placement="right" icon={
+      <TaskList
+        loading={loading}
+        resfreshTasks={loadTasks}
+        tasks={tasks}
+        viewTask={(taskId) => navigation.navigate("View Task", { taskId })} />
+      <FAB onPress={() => navigation.navigate("Add Task")} placement="right" icon={
         <Icon name="plus" size={24} color="white" />
       } />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -63,4 +67,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default TabOneScreen;
+export default TaskListScreen;
