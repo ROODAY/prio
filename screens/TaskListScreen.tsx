@@ -1,8 +1,9 @@
 import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { ListItem, FAB } from "react-native-elements";
+import { ListItem, FAB, CheckBox } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
 import { StorageLayerContext } from "../api/storage/StorageLayer";
+import TaskListItem from "../components/TaskListItem";
 
 import { Text, View } from '../components/Themed';
 import Task from "../entities/Task";
@@ -35,13 +36,7 @@ const TabOneScreen = ({ navigation }: RootTabScreenProps<'TabOne'>) => {
         <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTasks} />}>
           {
             tasks.map((task, i) => (
-              <ListItem key={i} bottomDivider onPress={() => navigation.navigate("ViewTask", { taskId: task.id })}>
-                <ListItem.Content>
-                  <ListItem.Title>{task.title}</ListItem.Title>
-                  <ListItem.Subtitle>{task.status}</ListItem.Subtitle>
-                  <ListItem.Subtitle>{task.description}</ListItem.Subtitle>
-                </ListItem.Content>
-              </ListItem>
+              <TaskListItem key={i} task={task} taskOnPress={() => navigation.navigate("ViewTask", { taskId: task.id })}></TaskListItem>
             ))
           }
         </ScrollView>
