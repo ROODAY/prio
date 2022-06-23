@@ -4,7 +4,6 @@ import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ListItem, FAB, CheckBox } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
 import { StorageLayerContext } from "../api/storage/StorageLayer";
-import TaskListItem from "../components/TaskListItem";
 import TaskList from "../components/TaskList";
 
 import { Text, View } from '../components/Themed';

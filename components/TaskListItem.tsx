@@ -1,12 +1,13 @@
-import React, { useState, useContext } from "react";
+import React, { useState, useContext, Fragment } from "react";
 import { CheckBox, ListItem } from "react-native-elements";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import Task, { Status } from "../entities/Task";
 import navigation from "../navigation";
+import { View } from "./Themed";
 
 type TaskListItemProps = {
   task: Task;
-  taskOnPress: any;
+  taskOnPress: () => void;
 
 }
 
@@ -16,9 +17,11 @@ const TaskListItem: React.FC<TaskListItemProps> = ({ task: initialTask, taskOnPr
 
   return (
     <ListItem bottomDivider onPress={taskOnPress}>
-      <ListItem.Content>
-        <ListItem.Title>{task.title}</ListItem.Title>
-        <ListItem.Subtitle>{task.description}</ListItem.Subtitle>
+      <ListItem.Content style={{ flexDirection: "row" }}>
+        <View style={{ flex: 1, backgroundColor: "transparent" }}>
+          <ListItem.Title>{task.title}</ListItem.Title>
+          <ListItem.Subtitle>{task.description}</ListItem.Subtitle>
+        </View>
         <CheckBox
           checked={task.status == "completed"}
           onPress={async () => {

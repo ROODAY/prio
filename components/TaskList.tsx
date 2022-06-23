@@ -1,6 +1,7 @@
 import React from "react"
 import { ScrollView, RefreshControl } from "react-native"
 import { ListItem } from "react-native-elements"
+import TaskListItem from "../components/TaskListItem";
 import Task from "../entities/Task"
 
 type TaskListProps = {
@@ -13,17 +14,7 @@ type TaskListProps = {
 const TaskList: React.FC<TaskListProps> = ({ loading, resfreshTasks, tasks, viewTask }) => {
   return (
     <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={resfreshTasks} />}>
-      {
-        tasks.map((task, i) => (
-          <ListItem key={i} bottomDivider onPress={() => viewTask(task.id)}>
-            <ListItem.Content>
-              <ListItem.Title>{task.title}</ListItem.Title>
-              <ListItem.Subtitle>{task.status}</ListItem.Subtitle>
-              <ListItem.Subtitle>{task.description}</ListItem.Subtitle>
-            </ListItem.Content>
-          </ListItem>
-        ))
-      }
+      {tasks.map((task) => <TaskListItem key={task.id} task={task} taskOnPress={() => viewTask(task.id)} />)}
     </ScrollView>
   )
 }
