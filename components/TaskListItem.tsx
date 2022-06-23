@@ -23,7 +23,7 @@ const TaskListItem: React.FC<TaskListItemProps> = ({task: initialTask, taskOnPre
         checked={task.status == "completed"}
         onPress={async () => {
           let status = task.status == "completed" ? "pending" : "completed";
-          await storageLayer?.updateTask({...task, status});
+          await storageLayer?.updateTask({...task, status}); // this must be called *before* setTask, due to race conditions
           setTask({...task, status});
           }}>
       </CheckBox>
