@@ -3,6 +3,9 @@ import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Button, Input } from 'react-native-elements';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
+
 import { Text, View } from '../components/Themed';
 import { RootStackScreenProps } from '../types';
 
@@ -42,6 +45,14 @@ export default function SettingsScreen({ navigation }: RootStackScreenProps<'Set
         onChangeText={setUserId}
       />
       <Button onPress={saveUserId} title="save" />
+      <Button onPress={async () => {
+        await Sharing.shareAsync(
+          FileSystem.documentDirectory + 'SQLite/prioTasks',
+          { dialogTitle: 'share or copy your DB via' }
+        ).catch(error => {
+          console.log(error);
+        })
+      }} title="Backup db" />
     </View>
   );
 }
