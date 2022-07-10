@@ -29,6 +29,14 @@ export class SQLiteStorageLayer implements StorageLayer {
   async deleteTaskById(id: string): Promise<void> {
     await this.taskRepository.delete({ id: id });
   }
+
+  async deleteAllTasks(): Promise<void> {
+    await this.taskRepository.clear();
+  }
+
+  async importTasks(tasks: Task[]): Promise<void> {
+    await this.taskRepository.save(tasks);
+  }
 }
 
 
