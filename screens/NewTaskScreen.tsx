@@ -9,6 +9,7 @@ import { Text, View } from '../components/Themed';
 import { RootStackParamList } from '../types';
 import Task from '../entities/Task';
 import { StorageLayerContext } from '../api/storage/StorageLayer';
+import { StyledDateTimePicker } from '../components/StyledDateTimePicker';
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
   const [task, setTask] = useState<Task>(new Task("me"));
@@ -31,6 +32,7 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
         value={task.description}
         onChangeText={(description) => setTask({ ...task, description })}
       />
+      <StyledDateTimePicker />
       <Button onPress={uploadTask} title="Add" />
     </View>
   );

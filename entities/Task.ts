@@ -41,8 +41,11 @@ export default class Task {
   // @Column("datetime", { nullable: true })
   // end!: Date;
 
-  // @Column("datetime", { nullable: true })
-  // due!: Date;
+  @Column("datetime", { nullable: true })
+  due!: Date;
+
+  @Column("text", { nullable: true })
+  dueNotificationId!: string;
 
   // @Column("datetime", { nullable: true })
   // until!: Date;
