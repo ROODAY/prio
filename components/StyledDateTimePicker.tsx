@@ -1,24 +1,25 @@
 import DateTimePicker, { Event } from '@react-native-community/datetimepicker';
 import React, { useState } from 'react';
-import { Button, Input } from 'react-native-elements';
+import { Button } from 'react-native-elements';
 import { Dimensions } from 'react-native';
-import { Text, View } from './Themed';
+import { Text, useThemeColor, View, Input } from './Themed';
 
 type IOSMode = 'date' | 'time' | 'datetime' | 'countdown';
 type AndroidMode = 'date' | 'time';
 
-export const StyledDateTimePicker = () => {
-  const [date, setDate] = useState<Date | undefined>(undefined);
-  const [time, setTime] = useState<Date | undefined>(undefined);
+type StyledDateTimePickerProps = {
+  date: Date | undefined;
+  setDate: (date: Date) => void;
+}
+
+export const StyledDateTimePicker: React.FC<StyledDateTimePickerProps> = ({ date, setDate }) => {
   const [mode, setMode] = useState<AndroidMode>('date');
   const [show, setShow] = useState(false);
 
   const onChange = (_event: Event, selectedDate: Date | undefined) => {
     const currentDate = selectedDate;
     setShow(false);
-    if (currentDate) {
-      mode === 'date' ? setDate(currentDate) : setTime(currentDate);
-    }
+    currentDate && setDate(currentDate);
   };
 
   const showMode = (currentMode: AndroidMode) => {
@@ -45,12 +46,12 @@ export const StyledDateTimePicker = () => {
         placeholder='Due Time'
         disabled={!date}
         onPressIn={showTimepicker}
-        value={time ? `${time.getHours()}:${time.getMinutes()}` : undefined}
+        value={date?.toLocaleTimeString()}
       />
       {show && (
         <DateTimePicker
           testID="dateTimePicker"
-          value={date ?? new Date()}
+          value={date ?? new Date((new Date).toDateString())}
           mode={mode}
           onChange={onChange}
         />

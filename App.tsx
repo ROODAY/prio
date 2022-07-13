@@ -1,20 +1,19 @@
 import "reflect-metadata";
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import useCachedResources from './hooks/useCachedResources';
 import useColorScheme from './hooks/useColorScheme';
 import Navigation from './navigation';
+import * as RootNavigation from './navigation/RootNavigation';
 
-import { Button } from 'react-native-elements';
 import { Text } from './components/Themed';
 import StorageLayer, { StorageLayerContext } from './api/storage/StorageLayer';
 import SQLiteStorageLayerFactory from './api/storage/sqlite/SQLiteStorageLayer';
 
 import { PermissionStatus } from 'expo-modules-core';
 import * as Notifications from 'expo-notifications';
-import { Notification } from 'expo-notifications';
 
 export default function App() {
   const isLoadingComplete = useCachedResources();
@@ -24,25 +23,16 @@ export default function App() {
     PermissionStatus.UNDETERMINED,
   );
 
-  const scheduleNotification = (seconds: number) => {
-    const schedulingOptions = {
-      content: {
-        title: 'This is a notification',
-        body: 'This is the body',
-        sound: true,
-        priority: Notifications.AndroidNotificationPriority.HIGH,
-        color: 'blue',
-      },
-      trigger: {
-        seconds: seconds,
-      },
-    };
-    Notifications.scheduleNotificationAsync(schedulingOptions).then(str => console.log("ree", str));
-  };
-
-  const handleNotification = (notification: Notification) => {
-    const { title } = notification.request.content;
-  };
+  const lastNotificationResponse = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (notificationPermissions !== PermissionStatus.GRANTED) return;
+    if (
+      lastNotificationResponse &&
+      lastNotificationResponse.notification.request.content.data.taskId
+    ) {
+      RootNavigation.navigate("View Task", { taskId: lastNotificationResponse.notification.request.content.data.taskId });
+    }
+  }, [lastNotificationResponse, notificationPermissions]);
 
   const requestNotificationPermissions = async () => {
     const { status } = await Notifications.requestPermissionsAsync();
@@ -53,12 +43,6 @@ export default function App() {
   useEffect(() => {
     requestNotificationPermissions();
   }, []);
-
-  useEffect(() => {
-    if (notificationPermissions !== PermissionStatus.GRANTED) return;
-    const listener = Notifications.addNotificationReceivedListener(handleNotification);
-    return () => listener.remove();
-  }, [notificationPermissions]);
 
   useEffect(() => {
     const connectToStorageLayer = async () => {
@@ -79,7 +63,6 @@ export default function App() {
             <>
               <Navigation colorScheme={colorScheme} />
               <StatusBar />
-              <Button onPress={() => scheduleNotification(1)} title="Notify" />
             </>
           )}
         </StorageLayerContext.Provider>

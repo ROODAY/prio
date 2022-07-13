@@ -1,4 +1,5 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Check } from "typeorm/browser";
+import { Entity, Column, CreateDateColumn, Check, PrimaryColumn } from "typeorm/browser";
+import { v4 as uuidv4 } from 'uuid';
 
 export type Status = "pending"
   | "deleted"
@@ -12,9 +13,10 @@ export default class Task {
 
   constructor(owner?: string) {
     this.owner = owner || "";
+    this.id = uuidv4();
   }
 
-  @PrimaryGeneratedColumn("uuid")
+  @PrimaryColumn("uuid")
   id!: string;
 
   @Column({

@@ -1,14 +1,14 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import React, { useContext, useEffect, useState } from "react";
-import { StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { ListItem, FAB, CheckBox } from "react-native-elements";
+import { StyleSheet } from 'react-native';
+import { FAB } from "react-native-elements";
 import Icon from 'react-native-vector-icons/FontAwesome';
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import TaskList from "../components/TaskList";
 
-import { Text, View } from '../components/Themed';
+import { View } from '../components/Themed';
 import Task from "../entities/Task";
-import { RootStackParamList, RootTabScreenProps } from '../types';
+import { RootStackParamList } from '../types';
 
 type TaskListScreenProps = (
   NativeStackScreenProps<RootStackParamList, "TaskList"> |
