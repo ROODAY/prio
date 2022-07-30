@@ -7,11 +7,6 @@
         "icon": "./assets/images/icon.png",
         "scheme": "prio",
         "userInterfaceStyle": "automatic",
-        "splash": {
-            "image": "./assets/images/splash.png",
-            "resizeMode": "contain",
-            "backgroundColor": "#ffffff"
-        },
         "updates": {
             "fallbackToCacheTimeout": 0
         },
@@ -22,10 +17,6 @@
             "supportsTablet": true
         },
         "android": {
-            "adaptiveIcon": {
-                "foregroundImage": "./assets/images/adaptive-icon.png",
-                "backgroundColor": "#ffffff"
-            },
             "package": "com.rooday.Prio"
         },
         "web": {

@@ -1,47 +1,63 @@
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, TouchableOpacity } from 'react-native';
-import { Button, Input } from 'react-native-elements';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useContext } from 'react';
+import { StyleSheet, Alert } from 'react-native';
+import { Button } from 'react-native-elements';
 
-import { Text, View } from '../components/Themed';
+import * as FileSystem from 'expo-file-system';
+import * as DocumentPicker from 'expo-document-picker';
+
+import { View } from '../components/Themed';
 import { RootStackScreenProps } from '../types';
+import { StorageLayerContext } from '../api/storage/StorageLayer';
+import Task from '../entities/Task';
 
 export default function SettingsScreen({ navigation }: RootStackScreenProps<'Settings'>) {
-  const [userId, setUserId] = useState("");
+  const storageLayer = useContext(StorageLayerContext);
 
-  useEffect(() => {
-    const loadUserId = async () => {
+  const exportDb = async () => {
+    const tasks = await storageLayer?.getAllTasks();
+    const tasksString = JSON.stringify(tasks);
+    const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!permissions.granted) {
+      return;
+    }
 
+    FileSystem.StorageAccessFramework.createFileAsync(permissions.directoryUri, "tasksBackup.json", "application/json")
+      .then(async (uri) => {
+        await FileSystem.writeAsStringAsync(uri, tasksString, {
+          encoding: FileSystem.EncodingType.UTF8
+        });
+      })
+      .catch(console.error);
+  }
+
+  const importDb = async () => {
+    const result = await DocumentPicker.getDocumentAsync();
+    if (result.type === "success") {
       try {
-        const userId = await AsyncStorage.getItem('userId')
-        if (userId !== null) {
-          setUserId(userId);
-        }
+        const tasksString = await FileSystem.StorageAccessFramework.readAsStringAsync(result.uri);
+        const tasks = JSON.parse(tasksString) as Task[];
+        await storageLayer?.importTasks(tasks);
       } catch (e) {
         console.error(e);
       }
     }
-    loadUserId();
-  }, []);
-
-  const saveUserId = async () => {
-    try {
-      await AsyncStorage.setItem('userId', userId)
-    } catch (e) {
-      console.error(e);
-    }
   }
 
+  const eraseDb = async () => {
+    Alert.alert('WARNING!', 'This will delete ALL tasks. Are you sure?', [
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+      { text: 'Delete', style: 'destructive', onPress: () => storageLayer?.deleteAllTasks() },
+    ]);
+  }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Set your UUID here.</Text>
-      <Input
-        placeholder='Task Name'
-        value={userId}
-        onChangeText={setUserId}
-      />
-      <Button onPress={saveUserId} title="save" />
+      <Button onPress={exportDb} title="Export DB" />
+      <Button onPress={importDb} title="Import DB" />
+      <Button onPress={eraseDb} title="Erase DB" />
     </View>
   );
 }
@@ -52,17 +68,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
   },
 });

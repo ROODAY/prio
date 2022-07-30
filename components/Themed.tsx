@@ -4,6 +4,7 @@
  */
 
 import { Text as DefaultText, View as DefaultView } from 'react-native';
+import { Input as DefaultInput, InputProps } from 'react-native-elements';
 
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';
@@ -42,4 +43,9 @@ export function View(props: ViewProps) {
   const backgroundColor = useThemeColor({ light: lightColor, dark: darkColor }, 'background');
 
   return <DefaultView style={[{ backgroundColor }, style]} {...otherProps} />;
+}
+
+export const Input = (props: InputProps) => {
+  const { style, ...otherProps } = props;
+  return <DefaultInput style={[style, { color: useThemeColor({}, 'text') }]} {...otherProps} />
 }

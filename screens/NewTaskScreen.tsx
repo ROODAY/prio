@@ -1,21 +1,40 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { StatusBar } from 'expo-status-bar';
-import { useContext, useEffect, useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
-import { Input, Button } from 'react-native-elements';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useContext, useState } from 'react';
+import { StyleSheet } from 'react-native';
+import { Button } from 'react-native-elements';
 
-import { Text, View } from '../components/Themed';
+import { View, Input } from '../components/Themed';
 import { RootStackParamList } from '../types';
 import Task from '../entities/Task';
 import { StorageLayerContext } from '../api/storage/StorageLayer';
+import { StyledDateTimePicker } from '../components/StyledDateTimePicker';
+import * as Notifications from 'expo-notifications';
 
 const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList>) => {
   const [task, setTask] = useState<Task>(new Task("me"));
   const storageLayer = useContext(StorageLayerContext);
 
   const uploadTask = async () => {
+    if (task.due) {
+      const schedulingOptions = {
+        content: {
+          title: task.title,
+          body: task.description,
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          color: 'blue',
+          data: {
+            taskId: task.id
+          }
+        },
+        trigger: {
+          date: task.due
+        },
+      };
+      task.dueNotificationId = await Notifications.scheduleNotificationAsync(schedulingOptions);
+    }
     await storageLayer?.addTask(task);
+    setTask(new Task("me"));
     navigation.goBack();
   }
 
@@ -31,7 +50,8 @@ const NewTaskScreen = ({ navigation }: NativeStackScreenProps<RootStackParamList
         value={task.description}
         onChangeText={(description) => setTask({ ...task, description })}
       />
-      <Button onPress={uploadTask} title="Add" />
+      <StyledDateTimePicker date={task.due} setDate={(newDate) => { setTask({ ...task, due: newDate }) }} />
+      <Button disabled={!task.title} onPress={uploadTask} title="Add" />
     </View>
   );
 }
