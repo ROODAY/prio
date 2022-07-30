@@ -5,6 +5,13 @@ Prio is a cross-platform Taskwarrior client that runs on Web, Android, iOS, Wind
 ### Prerequisites
 Make sure you have Node/npm and expo (`npm install -g expo-cli`). Then run `npm install` in the root directory.
 
+```
+PS R:\Documents\GitHub\Prio-Frontend> node --version
+v16.14.0
+PS R:\Documents\GitHub\Prio-Frontend> npm --version
+8.12.1
+```
+
 ### Running locally
 ```
 - npm start # you can open iOS, Android, or web from here, or run them directly with the commands below.
