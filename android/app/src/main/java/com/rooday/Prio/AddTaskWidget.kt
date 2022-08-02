@@ -1,4 +1,4 @@
-package com.rooday.Prio
+package com.prio
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
