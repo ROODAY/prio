@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Input } from "react-native-elements";
+import { Input } from "@rneui/themed";
 import Task from "../entities/Task";
 import { View } from "./Themed";
 

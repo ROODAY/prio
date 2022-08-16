@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState, useContext, useEffect } from 'react';
 import { StyleSheet, Alert } from 'react-native';
-import { Button, Input } from 'react-native-elements';
+import { Button, Input } from "@rneui/themed";
 import { StorageLayerContext } from '../api/storage/StorageLayer';
 
 import { Text, View } from '../components/Themed';

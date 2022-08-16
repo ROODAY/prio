@@ -1,5 +1,5 @@
 import React, { useState, useContext, Fragment } from "react";
-import { CheckBox, ListItem } from "react-native-elements";
+import { CheckBox, ListItem } from "@rneui/themed";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import Task, { Status } from "../entities/Task";
 import navigation from "../navigation";

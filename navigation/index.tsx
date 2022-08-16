@@ -10,7 +10,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import * as React from 'react';
 import { ColorSchemeName, Pressable } from 'react-native';
-import { Button } from "react-native-elements";
+import { Button } from "@rneui/themed";
 
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';

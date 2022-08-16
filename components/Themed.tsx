@@ -4,7 +4,7 @@
  */
 
 import { Text as DefaultText, View as DefaultView } from 'react-native';
-import { Input as DefaultInput, InputProps } from 'react-native-elements';
+import { Input as DefaultInput, InputProps } from '@rneui/themed';
 
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';

@@ -1,7 +1,7 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet } from 'react-native';
-import { FAB } from "react-native-elements";
+import { FAB } from "@rneui/themed";
 import Icon from 'react-native-vector-icons/FontAwesome';
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import TaskList from "../components/TaskList";
