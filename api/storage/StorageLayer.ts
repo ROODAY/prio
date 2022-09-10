@@ -8,9 +8,9 @@ export default interface StorageLayer {
   addTask(task: Task): Promise<void>;
 
   getAllTasks(): Promise<Task[]>;
-  
+
   getAllTags(): Promise<Tag[]>;
-  
+
   getAllViews(): Promise<View[]>;
 
   getTaskById(id: string): Promise<Task | null>;
@@ -24,4 +24,6 @@ export default interface StorageLayer {
   importTasks(tasks: Task[]): Promise<void>;
 }
 
-export const StorageLayerContext = React.createContext<StorageLayer | undefined>(undefined);
+export const StorageLayerContext = React.createContext<
+  StorageLayer | undefined
+>(undefined);

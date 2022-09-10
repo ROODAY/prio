@@ -1,11 +1,17 @@
-import { Entity, Column, PrimaryColumn, ManyToMany, Check } from "typeorm/browser";
-import { v4 as uuidv4 } from 'uuid';
+import {
+  Entity,
+  Column,
+  PrimaryColumn,
+  ManyToMany,
+  Check,
+  JoinTable,
+} from "typeorm/browser";
+import { v4 as uuidv4 } from "uuid";
 import Tag from "./Tag";
 
-@Entity('view')
+@Entity("view")
 @Check(`"name" <> ''`)
 export default class View {
-
   constructor(name: string) {
     this.name = name;
     this.id = uuidv4();
@@ -15,7 +21,7 @@ export default class View {
   id!: string;
 
   @Column({
-    type: "text"
+    type: "text",
   })
   name!: string;
 
@@ -25,8 +31,18 @@ export default class View {
   @Column("datetime", { nullable: true })
   dueEnd!: Date;
 
-  @Column("datetime", { nullable: true })
   @ManyToMany((type) => Tag, (tag) => tag.tasks)
+  @JoinTable({
+    name: "view_tags",
+    joinColumn: {
+      name: "view",
+      referencedColumnName: "id",
+    },
+    inverseJoinColumn: {
+      name: "view",
+      referencedColumnName: "id",
+    },
+  })
   tags!: Tag[];
 
   @Column("text", { nullable: true })

@@ -13,18 +13,17 @@ const TaskEditor: React.FC<TaskEditorProps> = ({ task: initialTask }) => {
   return (
     <View>
       <Input
-        placeholder='Title'
+        placeholder="Title"
         value={task.title}
         onChangeText={(title) => setTask({ ...task, title })}
       />
       <Input
-        placeholder='Description'
+        placeholder="Description"
         value={task.description}
         onChangeText={(description) => setTask({ ...task, description })}
       />
-
     </View>
   );
-}
+};
 
 export default TaskEditor;

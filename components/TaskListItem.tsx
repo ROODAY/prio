@@ -8,10 +8,12 @@ import { View } from "./Themed";
 type TaskListItemProps = {
   task: Task;
   taskOnPress: () => void;
+};
 
-}
-
-const TaskListItem: React.FC<TaskListItemProps> = ({ task: initialTask, taskOnPress }) => {
+const TaskListItem: React.FC<TaskListItemProps> = ({
+  task: initialTask,
+  taskOnPress,
+}) => {
   const [task, setTask] = useState<Task>(initialTask);
   const storageLayer = useContext(StorageLayerContext);
 
@@ -25,14 +27,15 @@ const TaskListItem: React.FC<TaskListItemProps> = ({ task: initialTask, taskOnPr
         <CheckBox
           checked={task.status == "completed"}
           onPress={async () => {
-            const status: Status = task.status == "completed" ? "pending" : "completed";
+            const status: Status =
+              task.status == "completed" ? "pending" : "completed";
             await storageLayer?.updateTask({ ...task, status }); // this must be called *before* setTask, due to race conditions
             setTask({ ...task, status });
-          }}>
-        </CheckBox>
+          }}
+        ></CheckBox>
       </ListItem.Content>
     </ListItem>
   );
-}
+};
 
 export default TaskListItem;

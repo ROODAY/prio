@@ -1,14 +1,17 @@
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useState, useContext, useEffect } from 'react';
-import { StyleSheet, Alert } from 'react-native';
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import React, { useState, useContext, useEffect } from "react";
+import { StyleSheet, Alert } from "react-native";
 import { Button, Input } from "@rneui/themed";
-import { StorageLayerContext } from '../api/storage/StorageLayer';
+import { StorageLayerContext } from "../api/storage/StorageLayer";
 
-import { Text, View } from '../components/Themed';
-import Task from '../entities/Task';
-import { RootStackParamList } from '../types';
+import { Text, View } from "../components/Themed";
+import Task from "../entities/Task";
+import { RootStackParamList } from "../types";
 
-const ViewTaskScreen = ({ route, navigation }: NativeStackScreenProps<RootStackParamList, "View Task">) => {
+const ViewTaskScreen = ({
+  route,
+  navigation,
+}: NativeStackScreenProps<RootStackParamList, "View Task">) => {
   const [task, setTask] = useState<Task | undefined>(undefined);
   const storageLayer = useContext(StorageLayerContext);
 
@@ -23,7 +26,7 @@ const ViewTaskScreen = ({ route, navigation }: NativeStackScreenProps<RootStackP
           navigation.goBack();
         }
       }
-    }
+    };
     loadTask();
   }, [route, navigation]);
 
@@ -32,51 +35,49 @@ const ViewTaskScreen = ({ route, navigation }: NativeStackScreenProps<RootStackP
       await storageLayer?.updateTask(task);
       navigation.goBack();
     }
-  }
+  };
 
   const deleteTask = async () => {
     if (task !== undefined) {
-      Alert.alert(
-        "Are you sure?",
-        "Deleting a task can't be undone!",
-        [
-          {
-            text: "Cancel",
-            style: "cancel"
+      Alert.alert("Are you sure?", "Deleting a task can't be undone!", [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          onPress: async () => {
+            await storageLayer?.deleteTaskById(task.id);
+            navigation.goBack();
           },
-          {
-            text: "Delete", onPress: async () => {
-              await storageLayer?.deleteTaskById(task.id);
-              navigation.goBack();
-            }
-          }
-        ]
-      );
+        },
+      ]);
     }
-  }
+  };
 
   return (
     <View style={styles.container}>
-      {task === undefined ? <Text>Loading...</Text> : (
+      {task === undefined ? (
+        <Text>Loading...</Text>
+      ) : (
         <View>
           <Input
-            placeholder='Title'
+            placeholder="Title"
             value={task.title}
             onChangeText={(title) => setTask({ ...task, title })}
           />
           <Input
-            placeholder='Description'
+            placeholder="Description"
             value={task.description}
             onChangeText={(description) => setTask({ ...task, description })}
           />
           <Button onPress={saveTask} title="Save" />
           <Button onPress={deleteTask} title="Delete" />
         </View>
-      )
-      }
+      )}
     </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
   container: {
@@ -84,12 +85,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: "bold",
   },
   separator: {
     marginVertical: 30,
     height: 1,
-    width: '80%',
+    width: "80%",
   },
 });
 

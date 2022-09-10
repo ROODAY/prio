@@ -1,9 +1,12 @@
 # Prio
+
 Prio is a cross-platform Taskwarrior client that runs on Web, Android, iOS, Windows, and MacOS.
 
 ## Development
+
 ### Prerequisites
-Make sure you have Node/npm and expo (`npm install -g expo-cli`). Then run `npm install` in the root directory. Run `eas credentials` to download credentials 
+
+Make sure you have Node/npm and expo (`npm install -g expo-cli`). Then run `npm install` in the root directory. Run `eas credentials` to download credentials
 
 ```
 PS R:\Documents\GitHub\Prio-Frontend> node --version
@@ -13,6 +16,7 @@ PS R:\Documents\GitHub\Prio-Frontend> npm --version
 ```
 
 ### Running locally
+
 ```
 - npm start # you can open iOS, Android, or web from here, or run them directly with the commands below.
 - npm run android
@@ -21,7 +25,9 @@ PS R:\Documents\GitHub\Prio-Frontend> npm --version
 ```
 
 ## Ideas
+
 MVP
+
 - Target Android and Web
 - Use this for design: https://developer.microsoft.com/en-us/fluentui#/
 - Copy views from Foreground as MVP
@@ -32,6 +38,7 @@ MVP
 - Example client, we'll need to make one in TS: https://github.com/aaschmid/taskwarrior-java-client
 
 Post MVP
+
 - light/dark mode support
 - Use this for desktop apps: https://microsoft.github.io/react-native-windows/
 - UDA support
@@ -44,7 +51,6 @@ Post MVP
 - For stuff like configurable fields for hard mode, where do store this data? Does taskserver allow us to store arbitrary data?
 - Eventually move to a custom backend that is easier to setup, and provide a hosted solution for users who don't want to roll their own
 
-
-
 ## TODO
+
 - rip out diffsync, instead use a queue of diffs. Whenever a change happens, diff the task and apply diff locally. Store diff in a queue and if connection exists, apply the diff/post request, and upon success returned from request, dequeue. Empty queue means fully synced. This can be improved in the future by storing diffs serverside with timestamps (like git) and replay diffs based on timestamp
