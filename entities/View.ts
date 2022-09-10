@@ -12,8 +12,8 @@ import Tag from "./Tag";
 @Entity("view")
 @Check(`"name" <> ''`)
 export default class View {
-  constructor(name: string) {
-    this.name = name;
+  constructor(name?: string) {
+    this.name = name ?? "";
     this.id = uuidv4();
   }
 
@@ -31,7 +31,9 @@ export default class View {
   @Column("datetime", { nullable: true })
   dueEnd!: Date;
 
-  @ManyToMany((type) => Tag, (tag) => tag.tasks)
+  @ManyToMany((type) => Tag, (tag) => tag.tasks, {
+    cascade: ["insert"],
+  })
   @JoinTable({
     name: "view_tags",
     joinColumn: {

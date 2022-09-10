@@ -7,6 +7,8 @@ import { Task, Tag, View } from "../../entities";
 export default interface StorageLayer {
   addTask(task: Task): Promise<void>;
 
+  addView(view: View): Promise<void>;
+
   getAllTasks(): Promise<Task[]>;
 
   getAllTags(): Promise<Tag[]>;

@@ -57,7 +57,15 @@ const DrawerNavigator = () => {
           </Button>
         );
       })}
-      <Drawer.Screen name="Custom View" component={TaskListScreen} />
+      <Drawer.Screen
+        name="Add View"
+        component={NewTaskScreen}
+      />
+      <Drawer.Screen name="Custom View" component={TaskListScreen} options={{
+        drawerItemStyle: {
+          display: "none"
+        }
+      }} />
       <Drawer.Screen
         name="Add Task"
         component={NewTaskScreen}

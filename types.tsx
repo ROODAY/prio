@@ -47,6 +47,7 @@ export type RootStackParamList = {
   Modal: undefined;
   NotFound: undefined;
   "Add Task": undefined;
+  "Add View": undefined;
   Settings: undefined;
   "View Task": { taskId: string };
 };
