@@ -1,13 +1,17 @@
 import StorageLayer from "../StorageLayer";
 import { DataSource, Repository } from 'typeorm/browser';
 
-import Task from "../../../entities/Task";
+import { Task, Tag, View } from "../../../entities";
 
 export class SQLiteStorageLayer implements StorageLayer {
   private taskRepository: Repository<Task>;
+  private tagRepository: Repository<Tag>;
+  private viewRepository: Repository<View>;
 
   constructor(dataSource: DataSource) {
     this.taskRepository = dataSource.getRepository(Task);
+    this.tagRepository = dataSource.getRepository(Tag);
+    this.viewRepository = dataSource.getRepository(View);
   }
 
   async addTask(task: Task): Promise<void> {
@@ -16,6 +20,14 @@ export class SQLiteStorageLayer implements StorageLayer {
 
   async getAllTasks(): Promise<Task[]> {
     return await this.taskRepository.find() ?? [];
+  }
+
+  async getAllTags(): Promise<Tag[]> {
+    return await this.tagRepository.find() ?? [];
+  }
+
+  async getAllViews(): Promise<View[]> {
+    return await this.viewRepository.find() ?? [];
   }
 
   async getTaskById(id: string): Promise<Task | null> {
@@ -45,7 +57,9 @@ const SQLiteStorageLayerFactory = async (): Promise<SQLiteStorageLayer> => {
     database: "prioTasks",
     driver: require('expo-sqlite'),
     entities: [
-      Task
+      Task,
+      Tag,
+      View
     ],
     synchronize: true,
     type: "expo",

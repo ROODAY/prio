@@ -1,5 +1,6 @@
-import { Entity, Column, CreateDateColumn, Check, PrimaryColumn } from "typeorm/browser";
+import { Entity, Column, CreateDateColumn, Check, PrimaryColumn, ManyToMany } from "typeorm/browser";
 import { v4 as uuidv4 } from 'uuid';
+import Tag from "./Tag";
 
 export type Status = "pending"
   | "deleted"
@@ -9,6 +10,7 @@ export type Status = "pending"
 
 @Entity('task')
 @Check(`"status" IN ('pending', 'deleted', 'completed', 'waiting', 'recurring')`)
+@Check(`"priority" IN ('H', 'M', 'L')`)
 export default class Task {
 
   constructor(owner?: string) {
@@ -76,14 +78,16 @@ export default class Task {
   // @Column("text", { nullable: true })
   // project!: string;
 
-  // @Column("text", { nullable: true })
-  // priority!: string;
+  @Column("text", { nullable: true })
+  priority!: string;
 
   // @Column({ nullable: true })
   // depends!: string[];
 
-  // @Column({ nullable: true })
-  // tags!: string[];
+  @ManyToMany((type) => Tag, (tag) => tag.tasks, {
+    cascade: ["insert"]
+  })
+  tags!: Tag[];
 
   @Column({
     type: "text",

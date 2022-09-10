@@ -1,5 +1,5 @@
 import React from "react";
-import Task from "../../entities/Task";
+import { Task, Tag, View } from "../../entities";
 
 /**
  * Abstracts away the data layer so that the business logic can focus on working with just task objects.
@@ -8,6 +8,10 @@ export default interface StorageLayer {
   addTask(task: Task): Promise<void>;
 
   getAllTasks(): Promise<Task[]>;
+  
+  getAllTags(): Promise<Tag[]>;
+  
+  getAllViews(): Promise<View[]>;
 
   getTaskById(id: string): Promise<Task | null>;
 
