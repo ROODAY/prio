@@ -43,7 +43,7 @@ export type RootStackParamList = {
   TaskList: undefined;
   "Completed Tasks": {} | undefined;
   "Uncompleted Tasks": {} | undefined;
-  "Custom View": { filter: Function };
+  "Custom View": { viewId: string };
   Modal: undefined;
   NotFound: undefined;
   "Add Task": undefined;

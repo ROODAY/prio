@@ -17,6 +17,8 @@ export default interface StorageLayer {
 
   getTaskById(id: string): Promise<Task | null>;
 
+  getViewById(id: string): Promise<View | null>;
+
   updateTask(task: Task): Promise<void>;
 
   deleteTaskById(id: string): Promise<void>;
@@ -24,6 +26,8 @@ export default interface StorageLayer {
   deleteAllTasks(): Promise<void>;
 
   importTasks(tasks: Task[]): Promise<void>;
+
+  erase(): Promise<void>;
 }
 
 export const StorageLayerContext = React.createContext<

@@ -60,7 +60,7 @@ export default function SettingsScreen({
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => storageLayer?.deleteAllTasks(),
+        onPress: () => storageLayer?.erase(),
       },
     ]);
   };

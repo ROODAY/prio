@@ -6,7 +6,7 @@ import AutocompleteTags from "react-native-autocomplete-tags";
 
 import { View, Input } from "../components/Themed";
 import { RootStackParamList } from "../types";
-import { Tag, View as viewView } from "../entities";
+import { Tag, View as TaskView } from "../entities";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import { StyledDateTimePicker } from "../components/StyledDateTimePicker";
 import * as Notifications from "expo-notifications";
@@ -14,7 +14,7 @@ import * as Notifications from "expo-notifications";
 const NewViewScreen = ({
   navigation,
 }: NativeStackScreenProps<RootStackParamList>) => {
-  const [view, setView] = useState<viewView>(new viewView());
+  const [view, setView] = useState<TaskView>(new TaskView());
   const storageLayer = useContext(StorageLayerContext);
   const [tags, setTags] = useState<Tag[]>([]);
 
@@ -30,7 +30,7 @@ const NewViewScreen = ({
 
   const uploadview = async () => {
     await storageLayer?.addView(view);
-    setView(new viewView());
+    setView({ ...new TaskView(), tags: [] });
     navigation.goBack();
   };
 
@@ -39,7 +39,7 @@ const NewViewScreen = ({
   return (
     <View style={styles.container}>
       <Input
-        placeholder="name"
+        placeholder="Name"
         value={view.name}
         onChangeText={(name) => setView({ ...view, name })}
       />
@@ -55,7 +55,11 @@ const NewViewScreen = ({
         suggestionExtractor={(tag: Tag) => tag.name}
         labelExtractor={(tag: Tag) => tag.name}
       />
-      <Button disabled={!view.name} onPress={uploadview} title="Add" />
+      <Button
+        disabled={!view.name || view.tags.length === 0}
+        onPress={uploadview}
+        title="Add"
+      />
     </View>
   );
 };

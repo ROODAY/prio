@@ -50,7 +50,7 @@ const NewTaskScreen = ({
       );
     }
     await storageLayer?.addTask(task);
-    setTask(new Task("me"));
+    setTask({ ...new Task("me"), tags: [] });
     navigation.goBack();
   };
 

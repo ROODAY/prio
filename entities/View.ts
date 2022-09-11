@@ -31,8 +31,9 @@ export default class View {
   @Column("datetime", { nullable: true })
   dueEnd!: Date;
 
-  @ManyToMany((type) => Tag, (tag) => tag.tasks, {
+  @ManyToMany((type) => Tag, (tag) => tag.views, {
     cascade: ["insert"],
+    eager: true,
   })
   @JoinTable({
     name: "view_tags",
@@ -41,7 +42,7 @@ export default class View {
       referencedColumnName: "id",
     },
     inverseJoinColumn: {
-      name: "view",
+      name: "tag",
       referencedColumnName: "id",
     },
   })

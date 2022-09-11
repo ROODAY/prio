@@ -28,6 +28,8 @@ export default class Tag {
   name!: string;
 
   @ManyToMany((type) => Task, (task) => task.tags)
-  @ManyToMany((type) => View, (view) => view.tags)
   tasks!: Task[];
+
+  @ManyToMany((type) => View, (view) => view.tags)
+  views!: View[];
 }

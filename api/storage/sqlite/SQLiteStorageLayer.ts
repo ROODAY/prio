@@ -35,7 +35,11 @@ export class SQLiteStorageLayer implements StorageLayer {
   }
 
   async getTaskById(id: string): Promise<Task | null> {
-    return await this.taskRepository.findOneBy({ id: id });
+    return await this.taskRepository.findOneBy({ id });
+  }
+
+  async getViewById(id: string): Promise<View | null> {
+    return await this.viewRepository.findOneBy({ id });
   }
 
   async updateTask(task: Task): Promise<void> {
@@ -53,11 +57,17 @@ export class SQLiteStorageLayer implements StorageLayer {
   async importTasks(tasks: Task[]): Promise<void> {
     await this.taskRepository.save(tasks);
   }
+
+  async erase(): Promise<void> {
+    await this.taskRepository.clear();
+    await this.tagRepository.clear();
+    await this.viewRepository.clear();
+  }
 }
 
 const SQLiteStorageLayerFactory = async (): Promise<SQLiteStorageLayer> => {
   const dataSource = new DataSource({
-    database: "prioTasks",
+    database: "prioTasks2",
     driver: require("expo-sqlite"),
     entities: [Task, Tag, View],
     synchronize: true,

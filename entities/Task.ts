@@ -96,6 +96,7 @@ export default class Task {
 
   @ManyToMany((type) => Tag, (tag) => tag.tasks, {
     cascade: ["insert"],
+    eager: true,
   })
   @JoinTable({
     name: "task_tags",

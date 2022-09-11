@@ -7,7 +7,7 @@ import { StorageLayerContext } from "../api/storage/StorageLayer";
 import TaskList from "../components/TaskList";
 
 import { View } from "../components/Themed";
-import Task from "../entities/Task";
+import { Task, View as TaskView } from "../entities";
 import { RootStackParamList } from "../types";
 
 type TaskListScreenProps = (
@@ -19,8 +19,26 @@ type TaskListScreenProps = (
   predicate?: (task: Task, index: number, array: Task[]) => boolean;
 };
 
+type PredicateType = (task: Task, index: number, array: Task[]) => boolean;
+
+const generatePredicateFromView = (view: TaskView): PredicateType => (
+  task: Task,
+  index: number,
+  array: Task[]
+) => {
+  let shouldInclude = true;
+  if (view.tags && view.tags.length > 0) {
+    shouldInclude =
+      shouldInclude &&
+      view.tags.every((tag) =>
+        task.tags.find((taskTag) => taskTag.id === tag.id)
+      );
+  }
+  return shouldInclude;
+};
+
 const TaskListScreen = React.memo(
-  ({ navigation, predicate }: TaskListScreenProps) => {
+  ({ navigation, predicate, route }: TaskListScreenProps) => {
     const [loading, setLoading] = useState(true);
     const [tasks, setTasks] = useState<Task[]>([]);
     const storageLayer = useContext(StorageLayerContext);
@@ -29,7 +47,17 @@ const TaskListScreen = React.memo(
       setLoading(true);
       const tasks = await storageLayer?.getAllTasks();
       if (tasks !== undefined) {
-        setTasks(predicate ? tasks.filter(predicate) : tasks);
+        if (predicate) {
+          setTasks(tasks.filter(predicate));
+        } else if (route.name === "Custom View" && route.params.viewId) {
+          const view = await storageLayer!.getViewById(route.params.viewId);
+          if (view) {
+            const predicate = generatePredicateFromView(view);
+            setTasks(tasks.filter(predicate));
+          }
+        } else {
+          setTasks(tasks);
+        }
       }
       setLoading(false);
     };
@@ -38,7 +66,7 @@ const TaskListScreen = React.memo(
       loadTasks();
       const unsubscribe = navigation.addListener("focus", loadTasks);
       return unsubscribe;
-    }, [navigation]);
+    }, [navigation, route]);
 
     return (
       <View style={styles.container}>
