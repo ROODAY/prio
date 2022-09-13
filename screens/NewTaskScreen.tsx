@@ -1,10 +1,11 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Button } from "@rneui/themed";
 import AutocompleteTags from "react-native-autocomplete-tags";
+import { Dropdown } from "react-native-element-dropdown";
 
-import { View, Input } from "../components/Themed";
+import { View, Input, useThemeColor, Text } from "../components/Themed";
 import { RootStackParamList } from "../types";
 import { Task, Tag } from "../entities";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
@@ -14,19 +15,8 @@ import * as Notifications from "expo-notifications";
 const NewTaskScreen = ({
   navigation,
 }: NativeStackScreenProps<RootStackParamList>) => {
-  const [task, setTask] = useState<Task>(new Task("me"));
+  const [task, setTask] = useState<Task>({ ...new Task("me"), tags: [] });
   const storageLayer = useContext(StorageLayerContext);
-  const [tags, setTags] = useState<Tag[]>([]);
-
-  useEffect(() => {
-    const loadTags = async () => {
-      const tags = await storageLayer!.getAllTags();
-      setTags(tags);
-    };
-
-    loadTags();
-    if (task.tags === undefined) setTask({ ...task, tags: [] });
-  }, []);
 
   const uploadTask = async () => {
     if (task.due) {
@@ -58,6 +48,34 @@ const NewTaskScreen = ({
 
   return (
     <View style={styles.container}>
+      <TaskFields task={task} setTask={setTask} />
+      <View style={{ flexGrow: 1 }} />
+      <Button disabled={!task.title} onPress={uploadTask} title="Add" />
+    </View>
+  );
+};
+
+type TaskFieldsProps = {
+  task: Task;
+  setTask: React.Dispatch<React.SetStateAction<Task>>;
+};
+
+export const TaskFields: React.FC<TaskFieldsProps> = ({ task, setTask }) => {
+  const storageLayer = useContext(StorageLayerContext);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const textColor = useThemeColor({}, "text");
+
+  useEffect(() => {
+    const loadTags = async () => {
+      const tags = await storageLayer!.getAllTags();
+      setTags(tags);
+    };
+
+    loadTags();
+  }, []);
+
+  return (
+    <React.Fragment>
       <Input
         placeholder="Title"
         value={task.title}
@@ -74,8 +92,26 @@ const NewTaskScreen = ({
           setTask({ ...task, due: newDate });
         }}
       />
+      <Dropdown
+        placeholder="Priority"
+        placeholderStyle={{ color: textColor }}
+        selectedTextStyle={{ color: textColor }}
+        data={[
+          { label: "High", value: "H" },
+          { label: "Medium", value: "M" },
+          { label: "Low", value: "L" },
+        ]}
+        labelField="label"
+        valueField="value"
+        onChange={(item) => setTask({ ...task, priority: item.value })}
+        value={task.priority}
+      />
       <AutocompleteTags
         tags={task.tags}
+        inputProps={{
+          placeholder: "Add a tag...",
+          placeholderTextColor: textColor,
+        }}
         suggestions={tags}
         onChangeTags={(tags) => setTask({ ...task, tags })}
         onAddNewTag={(input: string) => {
@@ -85,9 +121,9 @@ const NewTaskScreen = ({
         }}
         suggestionExtractor={(tag: Tag) => tag.name}
         labelExtractor={(tag: Tag) => tag.name}
+        containerStyle={{ borderWidth: 2, borderColor: "gray" }}
       />
-      <Button disabled={!task.title} onPress={uploadTask} title="Add" />
-    </View>
+    </React.Fragment>
   );
 };
 

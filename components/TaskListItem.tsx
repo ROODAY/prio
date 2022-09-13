@@ -1,4 +1,4 @@
-import React, { useState, useContext, Fragment } from "react";
+import React, { useState, useContext, Fragment, useEffect } from "react";
 import { CheckBox, ListItem } from "@rneui/themed";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import Task, { Status } from "../entities/Task";
@@ -16,6 +16,10 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
 }) => {
   const [task, setTask] = useState<Task>(initialTask);
   const storageLayer = useContext(StorageLayerContext);
+
+  useEffect(() => {
+    setTask(initialTask);
+  }, [initialTask]);
 
   return (
     <ListItem bottomDivider onPress={taskOnPress}>

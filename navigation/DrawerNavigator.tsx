@@ -16,6 +16,7 @@ import SettingsScreen from "../screens/SettingsScreen";
 import TaskListScreen from "../screens/TaskListScreen";
 import ViewTaskScreen from "../screens/ViewTaskScreen";
 import NewViewScreen from "../screens/NewViewScreen";
+import ReviewTaskScreen from "../screens/ReviewTaskScreen";
 
 function CustomDrawerContent(props: DrawerContentComponentProps) {
   const navigation = useNavigation();
@@ -77,6 +78,7 @@ const DrawerNavigator = () => {
           />
         )}
       </Drawer.Screen>
+      <Drawer.Screen name="Review Tasks" component={ReviewTaskScreen} />
       <Drawer.Screen name="Settings" component={SettingsScreen} />
 
       <Drawer.Screen name="Add View" component={NewViewScreen} />

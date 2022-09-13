@@ -50,6 +50,7 @@ export type RootStackParamList = {
   "Add View": undefined;
   Settings: undefined;
   "View Task": { taskId: string };
+  "Review Tasks": undefined;
 };
 
 export type RootStackScreenProps<

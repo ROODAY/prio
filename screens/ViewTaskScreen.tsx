@@ -7,12 +7,13 @@ import { StorageLayerContext } from "../api/storage/StorageLayer";
 import { Text, View } from "../components/Themed";
 import Task from "../entities/Task";
 import { RootStackParamList } from "../types";
+import { TaskFields } from "./NewTaskScreen";
 
 const ViewTaskScreen = ({
   route,
   navigation,
 }: NativeStackScreenProps<RootStackParamList, "View Task">) => {
-  const [task, setTask] = useState<Task | undefined>(undefined);
+  const [task, setTask] = useState<Task>({ ...new Task(), tags: [] });
   const storageLayer = useContext(StorageLayerContext);
 
   useEffect(() => {
@@ -60,20 +61,16 @@ const ViewTaskScreen = ({
       {task === undefined ? (
         <Text>Loading...</Text>
       ) : (
-        <View>
-          <Input
-            placeholder="Title"
-            value={task.title}
-            onChangeText={(title) => setTask({ ...task, title })}
-          />
-          <Input
-            placeholder="Description"
-            value={task.description}
-            onChangeText={(description) => setTask({ ...task, description })}
-          />
-          <Button onPress={saveTask} title="Save" />
-          <Button onPress={deleteTask} title="Delete" />
-        </View>
+        <React.Fragment>
+          <TaskFields task={task} setTask={setTask} />
+          <View style={{ flexGrow: 1 }} />
+          <View
+            style={{ flexDirection: "row", justifyContent: "space-around" }}
+          >
+            <Button onPress={deleteTask} title="Delete" />
+            <Button onPress={saveTask} title="Save" />
+          </View>
+        </React.Fragment>
       )}
     </View>
   );
@@ -81,7 +78,7 @@ const ViewTaskScreen = ({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
   },
   title: {
     fontSize: 20,

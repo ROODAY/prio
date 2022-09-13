@@ -1,6 +1,5 @@
 import React from "react";
 import { ScrollView, RefreshControl } from "react-native";
-import { ListItem } from "react-native-elements";
 import TaskListItem from "../components/TaskListItem";
 import Task from "../entities/Task";
 
