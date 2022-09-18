@@ -9,6 +9,7 @@ import { ColorSchemeName } from "react-native";
 import LinkingConfiguration from "./LinkingConfiguration";
 import { navigationRef } from "./RootNavigation";
 import DrawerNavigator from "./DrawerNavigator";
+import StackNavigator from "./StackNavigator";
 
 export default function Navigation({
   colorScheme,

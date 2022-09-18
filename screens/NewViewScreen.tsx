@@ -45,6 +45,9 @@ const NewViewScreen = ({
       />
       <AutocompleteTags
         tags={view.tags}
+        inputProps={{
+          placeholder: "Add a tag...",
+        }}
         suggestions={tags}
         onChangeTags={(tags) => setView({ ...view, tags })}
         onAddNewTag={(input: string) => {

@@ -18,7 +18,8 @@ export default function SettingsScreen({
   const exportDb = async () => {
     const tasks = await storageLayer?.getAllTasks();
     const tasksString = JSON.stringify(tasks);
-    const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    const permissions =
+      await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
     if (!permissions.granted) {
       return;
     }
@@ -40,9 +41,8 @@ export default function SettingsScreen({
     const result = await DocumentPicker.getDocumentAsync();
     if (result.type === "success") {
       try {
-        const tasksString = await FileSystem.StorageAccessFramework.readAsStringAsync(
-          result.uri
-        );
+        const tasksString =
+          await FileSystem.StorageAccessFramework.readAsStringAsync(result.uri);
         const tasks = JSON.parse(tasksString) as Task[];
         await storageLayer?.importTasks(tasks);
       } catch (e) {

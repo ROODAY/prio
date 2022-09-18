@@ -5,30 +5,36 @@ import Task from "../entities/Task";
 
 type TaskListProps = {
   loading: boolean;
-  resfreshTasks: () => void;
+  refreshTasks: (showLoader?: boolean) => void;
   tasks: Task[];
   viewTask: (taskId: string) => void;
 };
 
 const TaskList: React.FC<TaskListProps> = ({
   loading,
-  resfreshTasks,
+  refreshTasks,
   tasks,
   viewTask,
 }) => {
   return (
     <ScrollView
       refreshControl={
-        <RefreshControl refreshing={loading} onRefresh={resfreshTasks} />
+        <RefreshControl
+          refreshing={loading}
+          onRefresh={() => refreshTasks(true)}
+        />
       }
     >
-      {tasks.map((task) => (
-        <TaskListItem
-          key={task.id}
-          task={task}
-          taskOnPress={() => viewTask(task.id)}
-        />
-      ))}
+      {tasks
+        .sort((i1, i2) => (i1.status == "completed" ? 1 : -1))
+        .map((task) => (
+          <TaskListItem
+            key={task.id}
+            task={task}
+            taskOnPress={() => viewTask(task.id)}
+            refreshParentTasks={refreshTasks}
+          />
+        ))}
     </ScrollView>
   );
 };

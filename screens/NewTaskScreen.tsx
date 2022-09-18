@@ -1,6 +1,6 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import React, { useContext, useEffect, useState } from "react";
-import { StyleSheet } from "react-native";
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { LayoutChangeEvent, StyleSheet } from "react-native";
 import { Button } from "@rneui/themed";
 import AutocompleteTags from "react-native-autocomplete-tags";
 import { Dropdown } from "react-native-element-dropdown";
@@ -10,7 +10,6 @@ import { RootStackParamList } from "../types";
 import { Task, Tag } from "../entities";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import { StyledDateTimePicker } from "../components/StyledDateTimePicker";
-import * as Notifications from "expo-notifications";
 
 const NewTaskScreen = ({
   navigation,
@@ -19,26 +18,6 @@ const NewTaskScreen = ({
   const storageLayer = useContext(StorageLayerContext);
 
   const uploadTask = async () => {
-    if (task.due) {
-      const schedulingOptions = {
-        content: {
-          title: task.title,
-          body: task.description,
-          sound: true,
-          priority: Notifications.AndroidNotificationPriority.HIGH,
-          color: "blue",
-          data: {
-            taskId: task.id,
-          },
-        },
-        trigger: {
-          date: task.due,
-        },
-      };
-      task.dueNotificationId = await Notifications.scheduleNotificationAsync(
-        schedulingOptions
-      );
-    }
     await storageLayer?.addTask(task);
     setTask({ ...new Task("me"), tags: [] });
     navigation.goBack();

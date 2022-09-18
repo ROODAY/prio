@@ -7,16 +7,11 @@ import {
   DrawerItemList,
   useDrawerStatus,
 } from "@react-navigation/drawer";
-import { Button } from "@rneui/themed";
 import React, { useContext, useEffect, useState } from "react";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
-import { Task, View } from "../entities";
-import NewTaskScreen from "../screens/NewTaskScreen";
-import SettingsScreen from "../screens/SettingsScreen";
-import TaskListScreen from "../screens/TaskListScreen";
-import ViewTaskScreen from "../screens/ViewTaskScreen";
-import NewViewScreen from "../screens/NewViewScreen";
-import ReviewTaskScreen from "../screens/ReviewTaskScreen";
+import { View } from "../entities";
+
+import StackNavigator from "./StackNavigator";
 
 function CustomDrawerContent(props: DrawerContentComponentProps) {
   const navigation = useNavigation();
@@ -39,6 +34,26 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   return (
     <DrawerContentScrollView {...props}>
       <DrawerItemList {...props} />
+      <DrawerItem
+        label="All Tasks"
+        onPress={() => navigation.navigate("Main", { screen: "All Tasks" })}
+      />
+      <DrawerItem
+        label="Uncompleted Tasks"
+        onPress={() =>
+          navigation.navigate("Main", { screen: "Uncompleted Tasks" })
+        }
+      />
+      <DrawerItem
+        label="Completed Tasks"
+        onPress={() =>
+          navigation.navigate("Main", { screen: "Completed Tasks" })
+        }
+      />
+      <DrawerItem
+        label="Review Tasks"
+        onPress={() => navigation.navigate("Main", { screen: "Review Tasks" })}
+      />
       {views.map((view) => (
         <DrawerItem
           key={view.id}
@@ -50,6 +65,11 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
           }
         />
       ))}
+
+      <DrawerItem
+        label="Add View"
+        onPress={() => navigation.navigate("Main", { screen: "Add View" })}
+      />
     </DrawerContentScrollView>
   );
 }
@@ -59,59 +79,16 @@ const Drawer = createDrawerNavigator();
 const DrawerNavigator = () => {
   return (
     <Drawer.Navigator
+      screenOptions={{ headerShown: false }}
       drawerContent={(props) => <CustomDrawerContent {...props} />}
     >
-      <Drawer.Screen name="All Tasks" component={TaskListScreen} />
-      <Drawer.Screen name="Completed Tasks">
-        {(props) => (
-          <TaskListScreen
-            {...props}
-            predicate={(task: Task) => task.status === "completed"}
-          />
-        )}
-      </Drawer.Screen>
-      <Drawer.Screen name="Uncompleted Tasks">
-        {(props) => (
-          <TaskListScreen
-            {...props}
-            predicate={(task: Task) => task.status !== "completed"}
-          />
-        )}
-      </Drawer.Screen>
-      <Drawer.Screen name="Review Tasks" component={ReviewTaskScreen} />
-      <Drawer.Screen name="Settings" component={SettingsScreen} />
-
-      <Drawer.Screen name="Add View" component={NewViewScreen} />
       <Drawer.Screen
-        name="Custom View"
-        component={TaskListScreen}
-        options={{
-          drawerItemStyle: {
-            display: "none",
-          },
-        }}
-      />
-      <Drawer.Screen
-        name="Add Task"
-        component={NewTaskScreen}
-        options={{
-          drawerItemStyle: { display: "none" },
-        }}
-      />
-      <Drawer.Screen
-        name="View Task"
-        component={ViewTaskScreen}
-        options={{
-          drawerItemStyle: { display: "none" },
-        }}
+        name="Main"
+        component={StackNavigator}
+        options={{ drawerItemStyle: { display: "none" } }}
       />
     </Drawer.Navigator>
   );
 };
 
 export default DrawerNavigator;
-
-/* <React.Fragment>
-        y
-        <Button title="test" />
-      </React.Fragment>*/

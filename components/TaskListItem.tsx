@@ -8,11 +8,13 @@ import { View } from "./Themed";
 type TaskListItemProps = {
   task: Task;
   taskOnPress: () => void;
+  refreshParentTasks: Function;
 };
 
 const TaskListItem: React.FC<TaskListItemProps> = ({
   task: initialTask,
   taskOnPress,
+  refreshParentTasks,
 }) => {
   const [task, setTask] = useState<Task>(initialTask);
   const storageLayer = useContext(StorageLayerContext);
@@ -23,10 +25,25 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
 
   return (
     <ListItem bottomDivider onPress={taskOnPress}>
-      <ListItem.Content style={{ flexDirection: "row" }}>
+      <ListItem.Content
+        style={{
+          flexDirection: "row",
+          backgroundColor:
+            task.status == "completed" ? "lightgrey" : "transparent",
+          color: "red",
+        }}
+      >
         <View style={{ flex: 1, backgroundColor: "transparent" }}>
-          <ListItem.Title>{task.title}</ListItem.Title>
-          <ListItem.Subtitle>{task.description}</ListItem.Subtitle>
+          <ListItem.Title
+            style={{ color: task.status == "completed" ? "grey" : "black" }}
+          >
+            {task.title}
+          </ListItem.Title>
+          <ListItem.Subtitle
+            style={{ color: task.status == "completed" ? "grey" : "black" }}
+          >
+            {task.description}
+          </ListItem.Subtitle>
         </View>
         <CheckBox
           checked={task.status == "completed"}
@@ -35,6 +52,7 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
               task.status == "completed" ? "pending" : "completed";
             await storageLayer?.updateTask({ ...task, status }); // this must be called *before* setTask, due to race conditions
             setTask({ ...task, status });
+            refreshParentTasks();
           }}
         ></CheckBox>
       </ListItem.Content>

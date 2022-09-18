@@ -1,6 +1,7 @@
 import StorageLayer from "../StorageLayer";
 import { DataSource, Repository } from "typeorm/browser";
 
+import * as Notifications from "expo-notifications";
 import { Task, Tag, View } from "../../../entities";
 
 export class SQLiteStorageLayer implements StorageLayer {
@@ -14,7 +15,31 @@ export class SQLiteStorageLayer implements StorageLayer {
     this.viewRepository = dataSource.getRepository(View);
   }
 
+  async scheduleTaskNotifications(task: Task): Promise<void> {
+    if (task.due) {
+      const schedulingOptions = {
+        content: {
+          title: task.title,
+          body: task.description,
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          color: "blue",
+          data: {
+            taskId: task.id,
+          },
+        },
+        trigger: {
+          date: task.due,
+        },
+      };
+      task.dueNotificationId = await Notifications.scheduleNotificationAsync(
+        schedulingOptions
+      );
+    }
+  }
+
   async addTask(task: Task): Promise<void> {
+    await this.scheduleTaskNotifications(task);
     await this.taskRepository.save(task);
   }
 
@@ -43,6 +68,7 @@ export class SQLiteStorageLayer implements StorageLayer {
   }
 
   async updateTask(task: Task): Promise<void> {
+    await this.scheduleTaskNotifications(task);
     await this.taskRepository.save(task);
   }
 

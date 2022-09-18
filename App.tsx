@@ -19,9 +19,8 @@ export default function App() {
   const isLoadingComplete = useCachedResources();
   const colorScheme = useColorScheme();
   const [storageLayer, setStorageLayer] = useState<StorageLayer | undefined>();
-  const [notificationPermissions, setNotificationPermissions] = useState<
-    PermissionStatus
-  >(PermissionStatus.UNDETERMINED);
+  const [notificationPermissions, setNotificationPermissions] =
+    useState<PermissionStatus>(PermissionStatus.UNDETERMINED);
 
   const lastNotificationResponse = Notifications.useLastNotificationResponse();
   useEffect(() => {
