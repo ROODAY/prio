@@ -10,7 +10,7 @@ import Task from "./entities/Task";
 
 declare global {
   namespace ReactNavigation {
-    interface RootParamList extends RootStackParamList {}
+    interface RootParamList extends RootStackParamList { }
   }
 }
 
@@ -40,10 +40,10 @@ declare global {
 // export type RecurringChildTask = Task;
 
 export type RootStackParamList = {
-  TaskList: undefined;
+  "All Tasks": undefined;
   "Completed Tasks": {} | undefined;
   "Uncompleted Tasks": {} | undefined;
-  "Custom View": { viewId: string };
+  "Custom View": { viewId: string, viewName: string };
   Modal: undefined;
   NotFound: undefined;
   "Add Task": undefined;

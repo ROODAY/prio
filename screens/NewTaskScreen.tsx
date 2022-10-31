@@ -91,6 +91,9 @@ export const TaskFields: React.FC<TaskFieldsProps> = ({ task, setTask }) => {
           placeholder: "Add a tag...",
           placeholderTextColor: textColor,
         }}
+        inputStyle={{
+          color: textColor
+        }}
         suggestions={tags}
         onChangeTags={(tags) => setTask({ ...task, tags })}
         onAddNewTag={(input: string) => {

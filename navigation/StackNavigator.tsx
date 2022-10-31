@@ -11,8 +11,9 @@ import ViewTaskScreen from "../screens/ViewTaskScreen";
 import { Text, View } from "../components/Themed";
 import { Button, Icon } from "@rneui/themed";
 import { DrawerActions } from "@react-navigation/native";
+import { RootStackParamList } from "../types";
 
-const Stack = createNativeStackNavigator();
+const Stack = createNativeStackNavigator<RootStackParamList>();
 const StackNavigator = () => {
   return (
     <Stack.Navigator
@@ -35,7 +36,7 @@ const StackNavigator = () => {
               <Text
                 style={{ fontSize: 32, marginLeft: 20, fontWeight: "bold" }}
               >
-                {props.route.name}
+                {props.options.title ?? props.route.name}
               </Text>
             </View>
           );
@@ -63,7 +64,8 @@ const StackNavigator = () => {
       <Stack.Screen name="Settings" component={SettingsScreen} />
 
       <Stack.Screen name="Add View" component={NewViewScreen} />
-      <Stack.Screen name="Custom View" component={TaskListScreen} />
+      <Stack.Screen name="Custom View" component={TaskListScreen} options={({ route }) =>
+        ({ title: route.params.viewName })} />
       <Stack.Screen name="Add Task" component={NewTaskScreen} />
       <Stack.Screen name="View Task" component={ViewTaskScreen} />
     </Stack.Navigator>

@@ -47,12 +47,24 @@ export class SQLiteStorageLayer implements StorageLayer {
     await this.viewRepository.save(view);
   }
 
+  async addTag(tag: Tag): Promise<void> {
+    await this.tagRepository.save(tag);
+  }
+
   async getAllTasks(): Promise<Task[]> {
     return (await this.taskRepository.find()) ?? [];
   }
 
   async getAllTags(): Promise<Tag[]> {
     return (await this.tagRepository.find()) ?? [];
+  }
+
+  async getViewByName(name: string): Promise<View | null> {
+    return await this.viewRepository.findOneBy({ name })
+  }
+
+  async getTagbyName(name: string): Promise<Tag | null> {
+    return await this.tagRepository.findOneBy({ name })
   }
 
   async getAllViews(): Promise<View[]> {

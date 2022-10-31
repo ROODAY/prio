@@ -1,5 +1,5 @@
 import React, { useState, useContext, Fragment, useEffect } from "react";
-import { CheckBox, ListItem } from "@rneui/themed";
+import { Button, CheckBox, Icon, ListItem } from "@rneui/themed";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import Task, { Status } from "../entities/Task";
 import navigation from "../navigation";
@@ -23,6 +23,12 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
     setTask(initialTask);
   }, [initialTask]);
 
+  const updateTask = async (task: Task) => {
+    await storageLayer?.updateTask(task);
+    setTask(task);
+    refreshParentTasks();
+  }
+
   return (
     <ListItem bottomDivider onPress={taskOnPress}>
       <ListItem.Content
@@ -31,9 +37,27 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
           backgroundColor:
             task.status == "completed" ? "lightgrey" : "transparent",
           color: "red",
+          alignItems: "center"
         }}
       >
-        <View style={{ flex: 1, backgroundColor: "transparent" }}>
+        <Button buttonStyle={{ backgroundColor: task.tags.some(t => t.name === "My Day") ? "blue" : "transparent" }}>
+          <Icon
+            name="checklist"
+            type="octicon"
+            color={task.tags.some(t => t.name === "My Day") ? "white" : "gray"}
+            backgroundColor="transparent"
+            onPress={async () => {
+              const myDayTag = await storageLayer?.getTagbyName("My Day");
+              if (!myDayTag) return;
+              if (task.tags.some(t => t.id === myDayTag?.id)) {
+                updateTask({ ...task, tags: task.tags.filter(t => t.id !== myDayTag?.id) });
+              } else {
+                updateTask({ ...task, tags: [...task.tags, myDayTag] });
+              }
+            }}
+          />
+        </Button>
+        <View style={{ flex: 1, backgroundColor: "transparent", marginLeft: 10 }}>
           <ListItem.Title
             style={{ color: task.status == "completed" ? "grey" : "black" }}
           >
@@ -50,9 +74,7 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
           onPress={async () => {
             const status: Status =
               task.status == "completed" ? "pending" : "completed";
-            await storageLayer?.updateTask({ ...task, status }); // this must be called *before* setTask, due to race conditions
-            setTask({ ...task, status });
-            refreshParentTasks();
+            updateTask({ ...task, status });
           }}
         ></CheckBox>
       </ListItem.Content>

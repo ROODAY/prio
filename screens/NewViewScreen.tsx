@@ -4,7 +4,7 @@ import { StyleSheet } from "react-native";
 import { Button } from "@rneui/themed";
 import AutocompleteTags from "react-native-autocomplete-tags";
 
-import { View, Input } from "../components/Themed";
+import { View, Input, useThemeColor } from "../components/Themed";
 import { RootStackParamList } from "../types";
 import { Tag, View as TaskView } from "../entities";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
@@ -17,6 +17,7 @@ const NewViewScreen = ({
   const [view, setView] = useState<TaskView>(new TaskView());
   const storageLayer = useContext(StorageLayerContext);
   const [tags, setTags] = useState<Tag[]>([]);
+  const textColor = useThemeColor({}, "text");
 
   useEffect(() => {
     const loadTags = async () => {
@@ -47,6 +48,10 @@ const NewViewScreen = ({
         tags={view.tags}
         inputProps={{
           placeholder: "Add a tag...",
+          placeholderTextColor: textColor,
+        }}
+        inputStyle={{
+          color: textColor
         }}
         suggestions={tags}
         onChangeTags={(tags) => setView({ ...view, tags })}

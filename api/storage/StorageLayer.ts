@@ -9,11 +9,17 @@ export default interface StorageLayer {
 
   addView(view: View): Promise<void>;
 
+  addTag(tag: Tag): Promise<void>;
+
   getAllTasks(): Promise<Task[]>;
 
   getAllTags(): Promise<Tag[]>;
 
   getAllViews(): Promise<View[]>;
+
+  getTagbyName(name: string): Promise<Tag | null>;
+
+  getViewByName(name: string): Promise<View | null>;
 
   getTaskById(id: string): Promise<Task | null>;
 

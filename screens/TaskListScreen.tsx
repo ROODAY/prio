@@ -7,12 +7,12 @@ import { StorageLayerContext } from "../api/storage/StorageLayer";
 import TaskList from "../components/TaskList";
 
 import { View } from "../components/Themed";
-import { Task, View as TaskView } from "../entities";
+import { Tag, Task, View as TaskView } from "../entities";
 import { RootStackParamList } from "../types";
 import TaskEntryBar from "../components/TaskEntryBar";
 
 type TaskListScreenProps = (
-  | NativeStackScreenProps<RootStackParamList, "TaskList">
+  | NativeStackScreenProps<RootStackParamList, "All Tasks">
   | NativeStackScreenProps<RootStackParamList, "Completed Tasks">
   | NativeStackScreenProps<RootStackParamList, "Uncompleted Tasks">
   | NativeStackScreenProps<RootStackParamList, "Custom View">
@@ -24,23 +24,24 @@ type PredicateType = (task: Task, index: number, array: Task[]) => boolean;
 
 const generatePredicateFromView =
   (view: TaskView): PredicateType =>
-  (task: Task, index: number, array: Task[]) => {
-    let shouldInclude = true;
-    if (view.tags && view.tags.length > 0) {
-      shouldInclude =
-        shouldInclude &&
-        view.tags.every((tag) =>
-          task.tags.find((taskTag) => taskTag.id === tag.id)
-        );
-    }
-    return shouldInclude;
-  };
+    (task: Task, index: number, array: Task[]) => {
+      let shouldInclude = true;
+      if (view.tags && view.tags.length > 0) {
+        shouldInclude =
+          shouldInclude &&
+          view.tags.every((tag) =>
+            task.tags.find((taskTag) => taskTag.id === tag.id)
+          );
+      }
+      return shouldInclude;
+    };
 
 const TaskListScreen = React.memo(
   ({ navigation, predicate, route }: TaskListScreenProps) => {
     const [loading, setLoading] = useState(true);
     const [tasks, setTasks] = useState<Task[]>([]);
     const storageLayer = useContext(StorageLayerContext);
+    const [defaultTags, setDefaultTags] = useState<Tag[]>([]);
 
     const loadTasks = async (showLoader?: boolean) => {
       if (showLoader) setLoading(true);
@@ -63,7 +64,13 @@ const TaskListScreen = React.memo(
 
     useEffect(() => {
       loadTasks(true);
-      const unsubscribe = navigation.addListener("focus", () => loadTasks());
+      const unsubscribe = navigation.addListener("focus", async () => {
+        if (route.name === "Custom View") {
+          const view = await storageLayer?.getViewById(route.params.viewId)
+          setDefaultTags(view?.tags ?? [])
+        }
+        loadTasks()
+      });
       return unsubscribe;
     }, [navigation, route]);
 
@@ -73,6 +80,7 @@ const TaskListScreen = React.memo(
           loading={loading}
           refreshTasks={loadTasks}
           tasks={tasks}
+          setTasks={setTasks}
           viewTask={(taskId) => navigation.navigate("View Task", { taskId })}
         />
         {false && (
@@ -82,7 +90,7 @@ const TaskListScreen = React.memo(
             icon={<Icon name="plus" size={24} color="white" />}
           />
         )}
-        <TaskEntryBar refreshParentTasks={loadTasks} />
+        <TaskEntryBar refreshParentTasks={loadTasks} defaultTags={defaultTags} />
       </View>
     );
   }

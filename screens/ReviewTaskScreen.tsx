@@ -8,7 +8,6 @@ import cloneDeep from "lodash.clonedeep";
 import Colors from "../constants/Colors";
 import { TaskFields } from "./NewTaskScreen";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import navigation from "../navigation";
 import { RootStackParamList } from "../types";
 
 const ReviewTaskScreen = ({
@@ -54,7 +53,7 @@ const ReviewTaskScreen = ({
     setCurrentTask(tasks[index]);
   };
 
-  const deleteTask = () => {};
+  const deleteTask = () => { };
 
   return (
     <View style={{ flexGrow: 1 }}>
@@ -71,11 +70,23 @@ const ReviewTaskScreen = ({
               disabled={currentTaskIndex === 0}
             />
             <Button onPress={deleteTask} title="Delete" />
-            <Button
-              onPress={() => changeTask(currentTaskIndex + 1)}
-              title="Next"
-              disabled={currentTaskIndex === tasks.length - 1}
-            />
+            {currentTaskIndex === tasks.length - 1 ? (
+              <Button
+                onPress={async () => {
+                  await changeTask(currentTaskIndex);
+                  navigation.pop();
+                }}
+                title="Done"
+                disabled={currentTaskIndex !== tasks.length - 1}
+              />
+            ) : (
+              <Button
+                onPress={() => changeTask(currentTaskIndex + 1)}
+                title="Next"
+                disabled={currentTaskIndex === tasks.length - 1}
+              />
+            )}
+
           </View>
         </React.Fragment>
       ) : (

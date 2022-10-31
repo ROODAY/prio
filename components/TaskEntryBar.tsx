@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Task } from "../entities";
+import { Tag, Task } from "../entities";
 import { TaskFields } from "../screens/NewTaskScreen";
 import { View } from "../components/Themed";
 import { Animated } from "react-native";
@@ -15,18 +15,23 @@ import navigation from "../navigation";
 
 type TaskEntryBarProps = {
   refreshParentTasks: Function;
+  defaultTags?: Tag[];
 };
 
-const TaskEntryBar: React.FC<TaskEntryBarProps> = ({ refreshParentTasks }) => {
-  const [task, setTask] = useState<Task>({ ...new Task("me"), tags: [] });
+const TaskEntryBar: React.FC<TaskEntryBarProps> = ({ refreshParentTasks, defaultTags }) => {
+  const [task, setTask] = useState<Task>({ ...new Task("me"), tags: defaultTags ?? [] });
   const [collapsed, setCollapsed] = useState(true);
   const storageLayer = useContext(StorageLayerContext);
 
   const saveTask = async () => {
     await storageLayer!.addTask(task);
-    setTask({ ...new Task("me"), tags: [] });
+    setTask({ ...new Task("me"), tags: defaultTags ?? [] });
     refreshParentTasks();
   };
+
+  useEffect(() => {
+    setTask({ ...new Task("me"), tags: defaultTags ?? [] });
+  }, [defaultTags])
 
   return (
     <View style={{ borderWidth: 2, borderColor: "gray" }}>
@@ -55,11 +60,12 @@ const TaskEntryBar: React.FC<TaskEntryBarProps> = ({ refreshParentTasks }) => {
           <View
             style={{ flexDirection: "row", justifyContent: "space-around" }}
           >
-            <Button style={{ flexGrow: 1 }}>
+            <Button style={{ flexGrow: 1 }}
+              onPress={() => setCollapsed(true)} >
               <Icon
                 name="expand-more"
                 color="white"
-                onPress={() => setCollapsed(true)}
+
               />
             </Button>
             <Button
