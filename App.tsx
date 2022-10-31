@@ -1,27 +1,26 @@
 import "reflect-metadata";
-import React, { useEffect, useState } from 'react';
-import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import React, { useEffect, useState } from "react";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import useCachedResources from './hooks/useCachedResources';
-import useColorScheme from './hooks/useColorScheme';
-import Navigation from './navigation';
-import * as RootNavigation from './navigation/RootNavigation';
+import useCachedResources from "./hooks/useCachedResources";
+import useColorScheme from "./hooks/useColorScheme";
+import Navigation from "./navigation";
+import * as RootNavigation from "./navigation/RootNavigation";
 
-import { Text } from './components/Themed';
-import StorageLayer, { StorageLayerContext } from './api/storage/StorageLayer';
-import SQLiteStorageLayerFactory from './api/storage/sqlite/SQLiteStorageLayer';
+import { Text } from "./components/Themed";
+import StorageLayer, { StorageLayerContext } from "./api/storage/StorageLayer";
+import SQLiteStorageLayerFactory from "./api/storage/sqlite/SQLiteStorageLayer";
 
-import { PermissionStatus } from 'expo-modules-core';
-import * as Notifications from 'expo-notifications';
+import { PermissionStatus } from "expo-modules-core";
+import * as Notifications from "expo-notifications";
 
 export default function App() {
   const isLoadingComplete = useCachedResources();
   const colorScheme = useColorScheme();
-  const [storageLayer, setStorageLayer] = useState<StorageLayer | undefined>()
-  const [notificationPermissions, setNotificationPermissions] = useState<PermissionStatus>(
-    PermissionStatus.UNDETERMINED,
-  );
+  const [storageLayer, setStorageLayer] = useState<StorageLayer | undefined>();
+  const [notificationPermissions, setNotificationPermissions] =
+    useState<PermissionStatus>(PermissionStatus.UNDETERMINED);
 
   const lastNotificationResponse = Notifications.useLastNotificationResponse();
   useEffect(() => {
@@ -30,7 +29,10 @@ export default function App() {
       lastNotificationResponse &&
       lastNotificationResponse.notification.request.content.data.taskId
     ) {
-      RootNavigation.navigate("View Task", { taskId: lastNotificationResponse.notification.request.content.data.taskId });
+      RootNavigation.navigate("View Task", {
+        taskId:
+          lastNotificationResponse.notification.request.content.data.taskId,
+      });
     }
   }, [lastNotificationResponse, notificationPermissions]);
 
@@ -48,7 +50,7 @@ export default function App() {
     const connectToStorageLayer = async () => {
       const storageLayer = await SQLiteStorageLayerFactory();
       setStorageLayer(storageLayer);
-    }
+    };
 
     connectToStorageLayer();
   }, []);
@@ -59,7 +61,9 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <StorageLayerContext.Provider value={storageLayer}>
-          {storageLayer === undefined ? <Text>Loading...</Text> : (
+          {storageLayer === undefined ? (
+            <Text>Loading...</Text>
+          ) : (
             <>
               <Navigation colorScheme={colorScheme} />
               <StatusBar />

@@ -1,19 +1,22 @@
-import DateTimePicker, { Event } from '@react-native-community/datetimepicker';
-import React, { useState } from 'react';
-import { Button } from 'react-native-elements';
-import { Dimensions } from 'react-native';
-import { Text, useThemeColor, View, Input } from './Themed';
+import DateTimePicker, { Event } from "@react-native-community/datetimepicker";
+import React, { useState } from "react";
+import { Button } from "react-native-elements";
+import { Dimensions } from "react-native";
+import { Text, useThemeColor, View, Input } from "./Themed";
 
-type IOSMode = 'date' | 'time' | 'datetime' | 'countdown';
-type AndroidMode = 'date' | 'time';
+type IOSMode = "date" | "time" | "datetime" | "countdown";
+type AndroidMode = "date" | "time";
 
 type StyledDateTimePickerProps = {
   date: Date | undefined;
   setDate: (date: Date) => void;
-}
+};
 
-export const StyledDateTimePicker: React.FC<StyledDateTimePickerProps> = ({ date, setDate }) => {
-  const [mode, setMode] = useState<AndroidMode>('date');
+export const StyledDateTimePicker: React.FC<StyledDateTimePickerProps> = ({
+  date,
+  setDate,
+}) => {
+  const [mode, setMode] = useState<AndroidMode>("date");
   const [show, setShow] = useState(false);
 
   const onChange = (_event: Event, selectedDate: Date | undefined) => {
@@ -28,22 +31,22 @@ export const StyledDateTimePicker: React.FC<StyledDateTimePickerProps> = ({ date
   };
 
   const showDatepicker = () => {
-    showMode('date');
+    showMode("date");
   };
 
   const showTimepicker = () => {
-    showMode('time');
+    showMode("time");
   };
 
   return (
     <View>
       <Input
-        placeholder='Due Date'
+        placeholder="Due Date"
         value={date?.toLocaleDateString()}
         onPressIn={showDatepicker}
       />
       <Input
-        placeholder='Due Time'
+        placeholder="Due Time"
         disabled={!date}
         onPressIn={showTimepicker}
         value={date?.toLocaleTimeString()}
@@ -51,11 +54,11 @@ export const StyledDateTimePicker: React.FC<StyledDateTimePickerProps> = ({ date
       {show && (
         <DateTimePicker
           testID="dateTimePicker"
-          value={date ?? new Date((new Date).toDateString())}
+          value={date ?? new Date(new Date().toDateString())}
           mode={mode}
           onChange={onChange}
         />
       )}
     </View>
   );
-}
+};

@@ -1,56 +1,100 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import React, { useContext, useEffect, useState } from "react";
-import { StyleSheet } from 'react-native';
+import { StyleSheet } from "react-native";
 import { FAB } from "@rneui/themed";
-import Icon from 'react-native-vector-icons/FontAwesome';
+import Icon from "react-native-vector-icons/FontAwesome";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
 import TaskList from "../components/TaskList";
 
-import { View } from '../components/Themed';
-import Task from "../entities/Task";
-import { RootStackParamList } from '../types';
+import { View } from "../components/Themed";
+import { Tag, Task, View as TaskView } from "../entities";
+import { RootStackParamList } from "../types";
+import TaskEntryBar from "../components/TaskEntryBar";
 
 type TaskListScreenProps = (
-  NativeStackScreenProps<RootStackParamList, "TaskList"> |
-  NativeStackScreenProps<RootStackParamList, "Completed Tasks"> |
-  NativeStackScreenProps<RootStackParamList, "Uncompleted Tasks">
+  | NativeStackScreenProps<RootStackParamList, "All Tasks">
+  | NativeStackScreenProps<RootStackParamList, "Completed Tasks">
+  | NativeStackScreenProps<RootStackParamList, "Uncompleted Tasks">
+  | NativeStackScreenProps<RootStackParamList, "Custom View">
 ) & {
-  predicate?: (task: Task, index: number, array: Task[]) => boolean
-}
+  predicate?: (task: Task, index: number, array: Task[]) => boolean;
+};
 
-const TaskListScreen = React.memo(({ navigation, predicate }: TaskListScreenProps) => {
-  const [loading, setLoading] = useState(true);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const storageLayer = useContext(StorageLayerContext);
+type PredicateType = (task: Task, index: number, array: Task[]) => boolean;
 
-  const loadTasks = async () => {
-    setLoading(true);
-    const tasks = await storageLayer?.getAllTasks();
-    if (tasks !== undefined) {
-      setTasks(predicate ? tasks.filter(predicate) : tasks);
-    }
-    setLoading(false);
+const generatePredicateFromView =
+  (view: TaskView): PredicateType =>
+    (task: Task, index: number, array: Task[]) => {
+      let shouldInclude = true;
+      if (view.tags && view.tags.length > 0) {
+        shouldInclude =
+          shouldInclude &&
+          view.tags.every((tag) =>
+            task.tags.find((taskTag) => taskTag.id === tag.id)
+          );
+      }
+      return shouldInclude;
+    };
+
+const TaskListScreen = React.memo(
+  ({ navigation, predicate, route }: TaskListScreenProps) => {
+    const [loading, setLoading] = useState(true);
+    const [tasks, setTasks] = useState<Task[]>([]);
+    const storageLayer = useContext(StorageLayerContext);
+    const [defaultTags, setDefaultTags] = useState<Tag[]>([]);
+
+    const loadTasks = async (showLoader?: boolean) => {
+      if (showLoader) setLoading(true);
+      const tasks = await storageLayer?.getAllTasks();
+      if (tasks !== undefined) {
+        if (predicate) {
+          setTasks(tasks.filter(predicate));
+        } else if (route.name === "Custom View" && route.params.viewId) {
+          const view = await storageLayer!.getViewById(route.params.viewId);
+          if (view) {
+            const predicate = generatePredicateFromView(view);
+            setTasks(tasks.filter(predicate));
+          }
+        } else {
+          setTasks(tasks);
+        }
+      }
+      if (showLoader) setLoading(false);
+    };
+
+    useEffect(() => {
+      loadTasks(true);
+      const unsubscribe = navigation.addListener("focus", async () => {
+        if (route.name === "Custom View") {
+          const view = await storageLayer?.getViewById(route.params.viewId)
+          setDefaultTags(view?.tags ?? [])
+        }
+        loadTasks()
+      });
+      return unsubscribe;
+    }, [navigation, route]);
+
+    return (
+      <View style={styles.container}>
+        <TaskList
+          loading={loading}
+          refreshTasks={loadTasks}
+          tasks={tasks}
+          setTasks={setTasks}
+          viewTask={(taskId) => navigation.navigate("View Task", { taskId })}
+        />
+        {false && (
+          <FAB
+            onPress={() => navigation.navigate("Add Task")}
+            placement="right"
+            icon={<Icon name="plus" size={24} color="white" />}
+          />
+        )}
+        <TaskEntryBar refreshParentTasks={loadTasks} defaultTags={defaultTags} />
+      </View>
+    );
   }
-
-  useEffect(() => {
-    loadTasks();
-    const unsubscribe = navigation.addListener('focus', loadTasks);
-    return unsubscribe;
-  }, [navigation]);
-
-  return (
-    <View style={styles.container}>
-      <TaskList
-        loading={loading}
-        resfreshTasks={loadTasks}
-        tasks={tasks}
-        viewTask={(taskId) => navigation.navigate("View Task", { taskId })} />
-      <FAB onPress={() => navigation.navigate("Add Task")} placement="right" icon={
-        <Icon name="plus" size={24} color="white" />
-      } />
-    </View>
-  );
-});
+);
 
 const styles = StyleSheet.create({
   container: {
@@ -58,12 +102,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: "bold",
   },
   separator: {
     marginVertical: 30,
     height: 1,
-    width: '80%',
+    width: "80%",
   },
 });
 

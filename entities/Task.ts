@@ -1,16 +1,28 @@
-import { Entity, Column, CreateDateColumn, Check, PrimaryColumn } from "typeorm/browser";
-import { v4 as uuidv4 } from 'uuid';
+import {
+  Entity,
+  Column,
+  CreateDateColumn,
+  Check,
+  PrimaryColumn,
+  ManyToMany,
+  JoinTable,
+} from "typeorm/browser";
+import { v4 as uuidv4 } from "uuid";
+import Tag from "./Tag";
 
-export type Status = "pending"
+export type Status =
+  | "pending"
   | "deleted"
   | "completed"
   | "waiting"
   | "recurring";
 
-@Entity('task')
-@Check(`"status" IN ('pending', 'deleted', 'completed', 'waiting', 'recurring')`)
+@Entity("task")
+@Check(
+  `"status" IN ('pending', 'deleted', 'completed', 'waiting', 'recurring')`
+)
+@Check(`"priority" IN ('H', 'M', 'L')`)
 export default class Task {
-
   constructor(owner?: string) {
     this.owner = owner || "";
     this.id = uuidv4();
@@ -21,7 +33,7 @@ export default class Task {
 
   @Column({
     type: "text",
-    default: "pending"
+    default: "pending",
   })
   status!: Status;
 
@@ -33,7 +45,7 @@ export default class Task {
 
   @Column({
     type: "text",
-    default: ""
+    default: "",
   })
   title!: string;
 
@@ -76,18 +88,32 @@ export default class Task {
   // @Column("text", { nullable: true })
   // project!: string;
 
-  // @Column("text", { nullable: true })
-  // priority!: string;
+  @Column("text", { nullable: true })
+  priority!: string;
 
   // @Column({ nullable: true })
   // depends!: string[];
 
-  // @Column({ nullable: true })
-  // tags!: string[];
+  @ManyToMany((type) => Tag, (tag) => tag.tasks, {
+    cascade: ["insert"],
+    eager: true,
+  })
+  @JoinTable({
+    name: "task_tags",
+    joinColumn: {
+      name: "task",
+      referencedColumnName: "id",
+    },
+    inverseJoinColumn: {
+      name: "tag",
+      referencedColumnName: "id",
+    },
+  })
+  tags!: Tag[];
 
   @Column({
     type: "text",
-    default: ""
+    default: "",
   })
   description!: string;
 
