@@ -43,7 +43,7 @@ export type RootStackParamList = {
   "All Tasks": undefined;
   "Completed Tasks": {} | undefined;
   "Uncompleted Tasks": {} | undefined;
-  "Custom View": { viewId: string, viewName: string };
+  "Custom View": { viewId: string, viewName: string, sortBy: SortBy };
   Modal: undefined;
   NotFound: undefined;
   "Add Task": undefined;
@@ -67,3 +67,5 @@ export type RootTabScreenProps<Screen extends keyof RootTabParamList> =
     BottomTabScreenProps<RootTabParamList, Screen>,
     NativeStackScreenProps<RootStackParamList>
   >;
+
+export type SortBy = "dueDate" | "name";

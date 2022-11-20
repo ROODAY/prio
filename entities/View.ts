@@ -7,6 +7,7 @@ import {
   JoinTable,
 } from "typeorm/browser";
 import { v4 as uuidv4 } from "uuid";
+import { SortBy } from "../types";
 import Tag from "./Tag";
 
 @Entity("view")
@@ -24,6 +25,11 @@ export default class View {
     type: "text",
   })
   name!: string;
+
+  @Column({
+    type: "text"
+  })
+  sortBy!: SortBy
 
   @Column("datetime", { nullable: true })
   dueStart!: Date;

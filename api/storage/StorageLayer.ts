@@ -1,5 +1,6 @@
 import React from "react";
 import { Task, Tag, View } from "../../entities";
+import { SortBy } from "../../types";
 
 /**
  * Abstracts away the data layer so that the business logic can focus on working with just task objects.
@@ -26,6 +27,10 @@ export default interface StorageLayer {
   getViewById(id: string): Promise<View | null>;
 
   updateTask(task: Task): Promise<void>;
+
+  updateView(view: View): Promise<void>;
+
+  updateViewSortBy(id: string, sortBy: SortBy): Promise<void>;
 
   deleteTaskById(id: string): Promise<void>;
 

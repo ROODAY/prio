@@ -14,6 +14,8 @@ import { useThemeColor, View as ViewComponent } from "../components/Themed";
 
 import StackNavigator from "./StackNavigator";
 
+// Move predicate stuff into this file
+
 function CustomDrawerContent(props: DrawerContentComponentProps) {
   const navigation = useNavigation();
   const storageLayer = useContext(StorageLayerContext);
@@ -62,7 +64,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
         label="My Day"
         onPress={() =>
           navigation.navigate("Custom View", {
-            viewId: myDayViewId, viewName: "My Day"
+            viewId: myDayViewId, viewName: "My Day", sortBy: "name"
           })
 
         }
@@ -99,7 +101,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
           label={view.name}
           onPress={() =>
             navigation.navigate("Custom View", {
-              viewId: view.id, viewName: view.name
+              viewId: view.id, viewName: view.name, sortBy: view.sortBy
             })
 
           }

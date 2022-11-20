@@ -8,7 +8,7 @@ import TaskList from "../components/TaskList";
 
 import { View } from "../components/Themed";
 import { Tag, Task, View as TaskView } from "../entities";
-import { RootStackParamList } from "../types";
+import { RootStackParamList, SortBy } from "../types";
 import TaskEntryBar from "../components/TaskEntryBar";
 
 type TaskListScreenProps = (
@@ -43,12 +43,23 @@ const TaskListScreen = React.memo(
     const storageLayer = useContext(StorageLayerContext);
     const [defaultTags, setDefaultTags] = useState<Tag[]>([]);
 
-    const loadTasks = async (showLoader?: boolean) => {
+    const sortTasks = (tasks: Task[], sortBy: SortBy): Task[] => {
+      switch (sortBy) {
+        case "dueDate":
+          return tasks.sort((a, b) => a.due > b.due ? 1 : -1)
+        case "name":
+          return tasks.sort((a, b) => a.title > b.title ? 1 : -1)
+        default:
+          return tasks.sort();
+      }
+    }
+
+    const loadTasks = async (showLoader?: boolean, sortBy?: SortBy) => {
       if (showLoader) setLoading(true);
       const tasks = await storageLayer?.getAllTasks();
       if (tasks !== undefined) {
         if (predicate) {
-          setTasks(tasks.filter(predicate));
+          setTasks(sortTasks(tasks.filter(predicate), sortBy ?? "name"));
         } else if (route.name === "Custom View" && route.params.viewId) {
           const view = await storageLayer!.getViewById(route.params.viewId);
           if (view) {
@@ -65,11 +76,13 @@ const TaskListScreen = React.memo(
     useEffect(() => {
       loadTasks(true);
       const unsubscribe = navigation.addListener("focus", async () => {
+        let sortBy: SortBy = "name";
         if (route.name === "Custom View") {
           const view = await storageLayer?.getViewById(route.params.viewId)
-          setDefaultTags(view?.tags ?? [])
+          setDefaultTags(view?.tags ?? []);
+          sortBy = route.params.sortBy;
         }
-        loadTasks()
+        loadTasks(false, sortBy);
       });
       return unsubscribe;
     }, [navigation, route]);

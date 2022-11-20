@@ -3,6 +3,7 @@ import { DataSource, Repository } from "typeorm/browser";
 
 import * as Notifications from "expo-notifications";
 import { Task, Tag, View } from "../../../entities";
+import { SortBy } from "../../../types";
 
 export class SQLiteStorageLayer implements StorageLayer {
   private taskRepository: Repository<Task>;
@@ -82,6 +83,17 @@ export class SQLiteStorageLayer implements StorageLayer {
   async updateTask(task: Task): Promise<void> {
     await this.scheduleTaskNotifications(task);
     await this.taskRepository.save(task);
+  }
+
+  async updateView(view: View): Promise<void> {
+    await this.viewRepository.save(view);
+  }
+
+  async updateViewSortBy(id: string, sortBy: SortBy): Promise<void> {
+    const view = await this.viewRepository.findOneBy({ id });
+    if (view !== null) {
+      await this.viewRepository.save({ ...view, sortBy })
+    }
   }
 
   async deleteTaskById(id: string): Promise<void> {
