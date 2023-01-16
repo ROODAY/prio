@@ -4,6 +4,7 @@ import { StorageLayerContext } from "../api/storage/StorageLayer";
 import Task, { Status } from "../entities/Task";
 import navigation from "../navigation";
 import { View } from "./Themed";
+import { COMPLETED_TAG_NAME } from "../constants/Strings";
 
 type TaskListItemProps = {
   task: Task;
@@ -70,11 +71,15 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
           </ListItem.Subtitle>
         </View>
         <CheckBox
-          checked={task.status == "completed"}
+          checked={task.tags.some(t => t.name === COMPLETED_TAG_NAME)}
           onPress={async () => {
-            const status: Status =
-              task.status == "completed" ? "pending" : "completed";
-            updateTask({ ...task, status });
+            const completedTag = await storageLayer?.getTagbyName(COMPLETED_TAG_NAME);
+            if (!completedTag) return;
+            if (task.tags.some(t => t.id === completedTag?.id)) {
+              updateTask({ ...task, tags: task.tags.filter(t => t.id !== completedTag?.id) });
+            } else {
+              updateTask({ ...task, tags: [...task.tags, completedTag] });
+            }
           }}
         ></CheckBox>
       </ListItem.Content>

@@ -20,6 +20,8 @@ export default interface StorageLayer {
 
   getTagbyName(name: string): Promise<Tag | null>;
 
+  getOrAddTagByName(name: string): Promise<Tag>;
+
   getViewByName(name: string): Promise<View | null>;
 
   getTaskById(id: string): Promise<Task | null>;

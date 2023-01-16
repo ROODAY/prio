@@ -54,6 +54,11 @@ export default class View {
   })
   tags!: Tag[];
 
+  @Column({
+    type: "text"
+  })
+  predicate!: string;
+
   @Column("text", { nullable: true })
   priorities!: string;
 }

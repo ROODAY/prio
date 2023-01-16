@@ -68,6 +68,16 @@ export class SQLiteStorageLayer implements StorageLayer {
     return await this.tagRepository.findOneBy({ name })
   }
 
+  async getOrAddTagByName(name: string): Promise<Tag> {
+    let tag = await this.getTagbyName(name);
+    if (tag === null) {
+      tag = new Tag(name);
+      await this.addTag(tag);
+    }
+
+    return tag;
+  }
+
   async getAllViews(): Promise<View[]> {
     return (await this.viewRepository.find()) ?? [];
   }
@@ -117,7 +127,7 @@ export class SQLiteStorageLayer implements StorageLayer {
 
 const SQLiteStorageLayerFactory = async (): Promise<SQLiteStorageLayer> => {
   const dataSource = new DataSource({
-    database: "prioTasks2",
+    database: "prioTasks",
     driver: require("expo-sqlite"),
     entities: [Task, Tag, View],
     synchronize: true,

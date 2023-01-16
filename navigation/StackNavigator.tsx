@@ -56,23 +56,6 @@ const StackNavigator = () => {
         },
       }}
     >
-      <Stack.Screen name="All Tasks" component={TaskListScreen} />
-      <Stack.Screen name="Completed Tasks">
-        {(props) => (
-          <TaskListScreen
-            {...props}
-            predicate={(task: Task) => task.status === "completed"}
-          />
-        )}
-      </Stack.Screen>
-      <Stack.Screen name="Uncompleted Tasks">
-        {(props) => (
-          <TaskListScreen
-            {...props}
-            predicate={(task: Task) => task.status !== "completed"}
-          />
-        )}
-      </Stack.Screen>
       <Stack.Screen name="Review Tasks" component={ReviewTaskScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
 

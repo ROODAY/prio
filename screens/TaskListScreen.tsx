@@ -10,6 +10,7 @@ import { View } from "../components/Themed";
 import { Tag, Task, View as TaskView } from "../entities";
 import { RootStackParamList, SortBy } from "../types";
 import TaskEntryBar from "../components/TaskEntryBar";
+import { Predicate, tryParse } from "../predicates/Predicate";
 
 type TaskListScreenProps = (
   | NativeStackScreenProps<RootStackParamList, "All Tasks">
@@ -63,8 +64,8 @@ const TaskListScreen = React.memo(
         } else if (route.name === "Custom View" && route.params.viewId) {
           const view = await storageLayer!.getViewById(route.params.viewId);
           if (view) {
-            const predicate = generatePredicateFromView(view);
-            setTasks(tasks.filter(predicate));
+            const predicate: Predicate = tryParse(JSON.parse(view.predicate));
+            setTasks(tasks.filter(task => predicate.evaluate(task)));
           }
         } else {
           setTasks(tasks);
