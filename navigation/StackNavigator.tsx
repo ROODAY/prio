@@ -1,5 +1,5 @@
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import React, { useEffect, useState } from "react";
+import { createNativeStackNavigator, NativeStackHeaderProps } from "@react-navigation/native-stack";
+import React, { useContext, useEffect, useState } from "react";
 import { StatusBar } from "react-native";
 import { Task } from "../entities";
 import NewTaskScreen from "../screens/NewTaskScreen";
@@ -10,11 +10,23 @@ import TaskListScreen from "../screens/TaskListScreen";
 import ViewTaskScreen from "../screens/ViewTaskScreen";
 import { Text, View } from "../components/Themed";
 import { Button, Icon } from "@rneui/themed";
-import { DrawerActions } from "@react-navigation/native";
-import { RootStackParamList } from "../types";
+import { DrawerActions, RouteProp } from "@react-navigation/native";
+import { RootStackParamList, SortBy } from "../types";
+import { StorageLayerContext } from "../api/storage/StorageLayer";
+import { RotateInUpLeft } from "react-native-reanimated";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const StackNavigator = () => {
+  const storageLayer = useContext(StorageLayerContext);
+
+  const updateSortBy = async (val: SortBy, props: NativeStackHeaderProps) => {
+    if (props.route.name === "Custom View") {
+      const { viewId } = (props.route as RouteProp<RootStackParamList, "Custom View">).params;
+      await storageLayer?.updateViewSortBy(viewId, val);
+      props.navigation.setParams({ sortBy: val })
+    }
+  }
+
   return (
     <Stack.Navigator
       screenOptions={{
@@ -37,29 +49,13 @@ const StackNavigator = () => {
                 style={{ fontSize: 32, marginLeft: 20, fontWeight: "bold" }}
               >
                 {props.options.title ?? props.route.name}
+                <Button title="Sort By Due Date" onPress={() => updateSortBy("dueDate", props)} />
               </Text>
             </View>
           );
         },
       }}
     >
-      <Stack.Screen name="All Tasks" component={TaskListScreen} />
-      <Stack.Screen name="Completed Tasks">
-        {(props) => (
-          <TaskListScreen
-            {...props}
-            predicate={(task: Task) => task.status === "completed"}
-          />
-        )}
-      </Stack.Screen>
-      <Stack.Screen name="Uncompleted Tasks">
-        {(props) => (
-          <TaskListScreen
-            {...props}
-            predicate={(task: Task) => task.status !== "completed"}
-          />
-        )}
-      </Stack.Screen>
       <Stack.Screen name="Review Tasks" component={ReviewTaskScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
 

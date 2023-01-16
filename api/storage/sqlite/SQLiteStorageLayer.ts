@@ -3,6 +3,7 @@ import { DataSource, Repository } from "typeorm/browser";
 
 import * as Notifications from "expo-notifications";
 import { Task, Tag, View } from "../../../entities";
+import { SortBy } from "../../../types";
 
 export class SQLiteStorageLayer implements StorageLayer {
   private taskRepository: Repository<Task>;
@@ -67,6 +68,16 @@ export class SQLiteStorageLayer implements StorageLayer {
     return await this.tagRepository.findOneBy({ name })
   }
 
+  async getOrAddTagByName(name: string): Promise<Tag> {
+    let tag = await this.getTagbyName(name);
+    if (tag === null) {
+      tag = new Tag(name);
+      await this.addTag(tag);
+    }
+
+    return tag;
+  }
+
   async getAllViews(): Promise<View[]> {
     return (await this.viewRepository.find()) ?? [];
   }
@@ -82,6 +93,17 @@ export class SQLiteStorageLayer implements StorageLayer {
   async updateTask(task: Task): Promise<void> {
     await this.scheduleTaskNotifications(task);
     await this.taskRepository.save(task);
+  }
+
+  async updateView(view: View): Promise<void> {
+    await this.viewRepository.save(view);
+  }
+
+  async updateViewSortBy(id: string, sortBy: SortBy): Promise<void> {
+    const view = await this.viewRepository.findOneBy({ id });
+    if (view !== null) {
+      await this.viewRepository.save({ ...view, sortBy })
+    }
   }
 
   async deleteTaskById(id: string): Promise<void> {
@@ -105,7 +127,7 @@ export class SQLiteStorageLayer implements StorageLayer {
 
 const SQLiteStorageLayerFactory = async (): Promise<SQLiteStorageLayer> => {
   const dataSource = new DataSource({
-    database: "prioTasks2",
+    database: "prioTasks",
     driver: require("expo-sqlite"),
     entities: [Task, Tag, View],
     synchronize: true,
