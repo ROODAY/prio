@@ -17,6 +17,9 @@ import Pred, { Predicate, tryParse } from "../predicates/Predicate";
 import StackNavigator from "./StackNavigator";
 import { COMPLETED_TAG_NAME, MY_DAY_TAG_NAME } from "../constants/Strings";
 
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+
 type BuiltInViewIds = {
   allTasksViewId: string;
   uncompletedTasksViewId: string;
@@ -161,6 +164,18 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       <DrawerItem
         label="Add View"
         onPress={() => navigation.navigate("Main", { screen: "Add View" })}
+      />
+
+      <DrawerItem
+        label="Backup DB"
+        onPress={async () => {
+          await Sharing.shareAsync(
+            FileSystem.documentDirectory + 'SQLite/prioTasks',
+            { dialogTitle: 'share or copy your DB via' }
+          ).catch(error => {
+            console.log(error);
+          })
+        }}
       />
     </DrawerContentScrollView>
   );

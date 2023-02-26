@@ -6,7 +6,7 @@ import {
   Check,
   JoinTable,
 } from "typeorm/browser";
-import { v4 as uuidv4 } from "uuid";
+import * as Crypto from 'expo-crypto';
 import { SortBy } from "../types";
 import Tag from "./Tag";
 
@@ -15,7 +15,7 @@ import Tag from "./Tag";
 export default class View {
   constructor(name?: string) {
     this.name = name ?? "";
-    this.id = uuidv4();
+    this.id = Crypto.randomUUID();
   }
 
   @PrimaryColumn("uuid")
