@@ -1,4 +1,8 @@
-import { useNavigation } from "@react-navigation/native";
+import {
+  DrawerActions,
+  StackActions,
+  useNavigation,
+} from "@react-navigation/native";
 import {
   createDrawerNavigator,
   DrawerContentComponentProps,
@@ -17,12 +21,15 @@ import Pred, { Predicate, tryParse } from "../predicates/Predicate";
 import StackNavigator from "./StackNavigator";
 import { COMPLETED_TAG_NAME, MY_DAY_TAG_NAME } from "../constants/Strings";
 
+import * as FileSystem from "expo-file-system";
+import * as Sharing from "expo-sharing";
+
 type BuiltInViewIds = {
   allTasksViewId: string;
   uncompletedTasksViewId: string;
   completedTasksViewId: string;
   myDayViewId: string;
-}
+};
 
 function CustomDrawerContent(props: DrawerContentComponentProps) {
   const navigation = useNavigation();
@@ -55,9 +62,12 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
 
       await storageLayer.getOrAddTagByName(COMPLETED_TAG_NAME);
       await storageLayer.getOrAddTagByName(MY_DAY_TAG_NAME);
-    }
+    };
 
-    const initView = async (viewName: string, predicate: Predicate): Promise<string> => {
+    const initView = async (
+      viewName: string,
+      predicate: Predicate
+    ): Promise<string> => {
       let view = await storageLayer?.getViewByName(viewName);
       if (view === null) {
         view = new View(viewName);
@@ -67,36 +77,57 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       }
 
       return new Promise((resolve, reject) => {
-        if (view) resolve(view.id)
-        else reject(`Failed to create view: ${viewName}`)
-      })
-    }
+        if (view) resolve(view.id);
+        else reject(`Failed to create view: ${viewName}`);
+      });
+    };
 
     const initBuiltInViews = async () => {
       if (storageLayer === undefined) return;
       await initBuiltInTags();
       const allTags = await storageLayer.getAllTags();
       const getTagbyName = (name: string): Tag => {
-        const tag = allTags.find(t => t.name === name);
+        const tag = allTags.find((t) => t.name === name);
         if (tag === undefined) throw new Error(`tag: ${name} not found!`);
         return tag;
-      }
+      };
 
-      const allTasksViewId = await initView("All Tasks", new Pred.Boolean(true));
-      const uncompletedTasksViewId = await initView("Uncompleted Tasks", new Pred.Not(new Pred.Tag(getTagbyName(COMPLETED_TAG_NAME))));
-      const completedTasksViewId = await initView("Completed Tasks", new Pred.Tag(getTagbyName(COMPLETED_TAG_NAME)));
-      const myDayViewId = await initView("My Day", new Pred.And([new Pred.Tag(getTagbyName(MY_DAY_TAG_NAME)), new Pred.Not(new Pred.Tag(getTagbyName(COMPLETED_TAG_NAME)))]));
+      const allTasksViewId = await initView(
+        "All Tasks",
+        new Pred.Boolean(true)
+      );
+      const uncompletedTasksViewId = await initView(
+        "Uncompleted Tasks",
+        new Pred.Not(new Pred.Tag(getTagbyName(COMPLETED_TAG_NAME)))
+      );
+      const completedTasksViewId = await initView(
+        "Completed Tasks",
+        new Pred.Tag(getTagbyName(COMPLETED_TAG_NAME))
+      );
+      const myDayViewId = await initView(
+        "My Day",
+        new Pred.And([
+          new Pred.Tag(getTagbyName(MY_DAY_TAG_NAME)),
+          new Pred.Not(new Pred.Tag(getTagbyName(COMPLETED_TAG_NAME))),
+        ])
+      );
 
-      const poo = {
+      setBuiltInViewIds({
         allTasksViewId,
         uncompletedTasksViewId,
         completedTasksViewId,
-        myDayViewId
-      }
+        myDayViewId,
+      });
 
-
-      setBuiltInViewIds(poo);
-    }
+      navigation.dispatch(
+        StackActions.push("Custom View", {
+          viewId: allTasksViewId,
+          viewName: "All Tasks",
+          sortBy: "name",
+        })
+      );
+      navigation.dispatch(DrawerActions.closeDrawer());
+    };
 
     initBuiltInViews();
   }, [storageLayer]);
@@ -106,38 +137,62 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       <DrawerItemList {...props} />
       <DrawerItem
         label="My Day"
-        onPress={() =>
-          navigation.navigate("Custom View", {
-            viewId: builtInViewIds.myDayViewId, viewName: "My Day", sortBy: "name"
-          })}
+        onPress={() => {
+          navigation.dispatch(
+            StackActions.push("Custom View", {
+              viewId: builtInViewIds.myDayViewId,
+              viewName: "My Day",
+              sortBy: "name",
+            })
+          );
+          navigation.dispatch(DrawerActions.closeDrawer());
+        }}
       />
       <DrawerItem
         label="All Tasks"
-        onPress={() =>
-          navigation.navigate("Custom View", {
-            viewId: builtInViewIds.allTasksViewId, viewName: "All Tasks", sortBy: "name"
-          })
-        }
+        onPress={() => {
+          navigation.dispatch(
+            StackActions.push("Custom View", {
+              viewId: builtInViewIds.allTasksViewId,
+              viewName: "All Tasks",
+              sortBy: "name",
+            })
+          );
+          navigation.dispatch(DrawerActions.closeDrawer());
+        }}
       />
       <DrawerItem
         label="Uncompleted Tasks"
-        onPress={() =>
-          navigation.navigate("Custom View", {
-            viewId: builtInViewIds.uncompletedTasksViewId, viewName: "Uncompleted Tasks", sortBy: "name"
-          })
-        }
+        onPress={() => {
+          navigation.dispatch(
+            StackActions.push("Custom View", {
+              viewId: builtInViewIds.uncompletedTasksViewId,
+              viewName: "Uncompleted Tasks",
+              sortBy: "name",
+            })
+          );
+          navigation.dispatch(DrawerActions.closeDrawer());
+        }}
       />
       <DrawerItem
         label="Completed Tasks"
-        onPress={() =>
-          navigation.navigate("Custom View", {
-            viewId: builtInViewIds.completedTasksViewId, viewName: "Completed Tasks", sortBy: "name"
-          })
-        }
+        onPress={() => {
+          navigation.dispatch(
+            StackActions.push("Custom View", {
+              viewId: builtInViewIds.completedTasksViewId,
+              viewName: "Completed Tasks",
+              sortBy: "name",
+            })
+          );
+          navigation.dispatch(DrawerActions.closeDrawer());
+        }}
       />
       <DrawerItem
         label="Review Tasks"
-        onPress={() => navigation.navigate("Main", { screen: "Review Tasks" })}
+        onPress={() => {
+          navigation.dispatch(StackActions.push("Review Tasks"));
+          navigation.dispatch(DrawerActions.closeDrawer());
+        }}
       />
       <ViewComponent
         style={{
@@ -145,22 +200,49 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
           borderBottomWidth: 2,
         }}
       />
-      {views.map((view) => (
-        <DrawerItem
-          key={view.id}
-          label={view.name}
-          onPress={() =>
-            navigation.navigate("Custom View", {
-              viewId: view.id, viewName: view.name, sortBy: view.sortBy
-            })
-
-          }
-        />
-      ))}
+      {views
+        .filter((view) => !Object.values(builtInViewIds).includes(view.id))
+        .map((view) => (
+          <DrawerItem
+            key={view.id}
+            label={view.name}
+            onPress={() => {
+              navigation.dispatch(
+                StackActions.push("Custom View", {
+                  viewId: view.id,
+                  viewName: view.name,
+                  sortBy: view.sortBy,
+                })
+              );
+              navigation.dispatch(DrawerActions.closeDrawer());
+            }}
+          />
+        ))}
+      <ViewComponent
+        style={{
+          borderBottomColor: textColor,
+          borderBottomWidth: 2,
+        }}
+      />
 
       <DrawerItem
         label="Add View"
-        onPress={() => navigation.navigate("Main", { screen: "Add View" })}
+        onPress={() => {
+          navigation.dispatch(StackActions.push("Add View"));
+          navigation.dispatch(DrawerActions.closeDrawer());
+        }}
+      />
+
+      <DrawerItem
+        label="Backup DB"
+        onPress={async () => {
+          await Sharing.shareAsync(
+            FileSystem.documentDirectory + "SQLite/prioTasks",
+            { dialogTitle: "share or copy your DB via" }
+          ).catch((error) => {
+            console.log(error);
+          });
+        }}
       />
     </DrawerContentScrollView>
   );

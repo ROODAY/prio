@@ -53,7 +53,7 @@ const ReviewTaskScreen = ({
     setCurrentTask(tasks[index]);
   };
 
-  const deleteTask = () => { };
+  const deleteTask = () => {};
 
   return (
     <View style={{ flexGrow: 1 }}>
@@ -86,7 +86,6 @@ const ReviewTaskScreen = ({
                 disabled={currentTaskIndex === tasks.length - 1}
               />
             )}
-
           </View>
         </React.Fragment>
       ) : (

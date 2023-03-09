@@ -1,4 +1,7 @@
-import { createNativeStackNavigator, NativeStackHeaderProps } from "@react-navigation/native-stack";
+import {
+  createNativeStackNavigator,
+  NativeStackHeaderProps,
+} from "@react-navigation/native-stack";
 import React, { useContext, useEffect, useState } from "react";
 import { StatusBar } from "react-native";
 import { Task } from "../entities";
@@ -21,11 +24,13 @@ const StackNavigator = () => {
 
   const updateSortBy = async (val: SortBy, props: NativeStackHeaderProps) => {
     if (props.route.name === "Custom View") {
-      const { viewId } = (props.route as RouteProp<RootStackParamList, "Custom View">).params;
+      const { viewId } = (
+        props.route as RouteProp<RootStackParamList, "Custom View">
+      ).params;
       await storageLayer?.updateViewSortBy(viewId, val);
-      props.navigation.setParams({ sortBy: val })
+      props.navigation.setParams({ sortBy: val });
     }
-  }
+  };
 
   return (
     <Stack.Navigator
@@ -46,11 +51,19 @@ const StackNavigator = () => {
                 <Icon name="menu" color="white" />
               </Button>
               <Text
-                style={{ fontSize: 32, marginLeft: 20, fontWeight: "bold" }}
+                style={{
+                  fontSize: 32,
+                  marginLeft: 20,
+                  fontWeight: "bold",
+                  flex: 1,
+                }}
               >
                 {props.options.title ?? props.route.name}
-                <Button title="Sort By Due Date" onPress={() => updateSortBy("dueDate", props)} />
               </Text>
+              <Button
+                title="Sort By Due Date"
+                onPress={() => updateSortBy("dueDate", props)}
+              />
             </View>
           );
         },
@@ -60,8 +73,11 @@ const StackNavigator = () => {
       <Stack.Screen name="Settings" component={SettingsScreen} />
 
       <Stack.Screen name="Add View" component={NewViewScreen} />
-      <Stack.Screen name="Custom View" component={TaskListScreen} options={({ route }) =>
-        ({ title: route.params.viewName })} />
+      <Stack.Screen
+        name="Custom View"
+        component={TaskListScreen}
+        options={({ route }) => ({ title: route.params.viewName })}
+      />
       <Stack.Screen name="Add Task" component={NewTaskScreen} />
       <Stack.Screen name="View Task" component={ViewTaskScreen} />
     </Stack.Navigator>

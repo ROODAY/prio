@@ -25,17 +25,17 @@ type PredicateType = (task: Task, index: number, array: Task[]) => boolean;
 
 const generatePredicateFromView =
   (view: TaskView): PredicateType =>
-    (task: Task, index: number, array: Task[]) => {
-      let shouldInclude = true;
-      if (view.tags && view.tags.length > 0) {
-        shouldInclude =
-          shouldInclude &&
-          view.tags.every((tag) =>
-            task.tags.find((taskTag) => taskTag.id === tag.id)
-          );
-      }
-      return shouldInclude;
-    };
+  (task: Task, index: number, array: Task[]) => {
+    let shouldInclude = true;
+    if (view.tags && view.tags.length > 0) {
+      shouldInclude =
+        shouldInclude &&
+        view.tags.every((tag) =>
+          task.tags.find((taskTag) => taskTag.id === tag.id)
+        );
+    }
+    return shouldInclude;
+  };
 
 const TaskListScreen = React.memo(
   ({ navigation, predicate, route }: TaskListScreenProps) => {
@@ -47,13 +47,13 @@ const TaskListScreen = React.memo(
     const sortTasks = (tasks: Task[], sortBy: SortBy): Task[] => {
       switch (sortBy) {
         case "dueDate":
-          return tasks.sort((a, b) => a.due > b.due ? 1 : -1)
+          return tasks.sort((a, b) => (a.due > b.due ? 1 : -1));
         case "name":
-          return tasks.sort((a, b) => a.title > b.title ? 1 : -1)
+          return tasks.sort((a, b) => (a.title > b.title ? 1 : -1));
         default:
           return tasks.sort();
       }
-    }
+    };
 
     const loadTasks = async (showLoader?: boolean, sortBy?: SortBy) => {
       if (showLoader) setLoading(true);
@@ -65,7 +65,7 @@ const TaskListScreen = React.memo(
           const view = await storageLayer!.getViewById(route.params.viewId);
           if (view) {
             const predicate: Predicate = tryParse(JSON.parse(view.predicate));
-            setTasks(tasks.filter(task => predicate.evaluate(task)));
+            setTasks(tasks.filter((task) => predicate.evaluate(task)));
           }
         } else {
           setTasks(tasks);
@@ -79,7 +79,7 @@ const TaskListScreen = React.memo(
       const unsubscribe = navigation.addListener("focus", async () => {
         let sortBy: SortBy = "name";
         if (route.name === "Custom View") {
-          const view = await storageLayer?.getViewById(route.params.viewId)
+          const view = await storageLayer?.getViewById(route.params.viewId);
           setDefaultTags(view?.tags ?? []);
           sortBy = route.params.sortBy;
         }
@@ -104,7 +104,10 @@ const TaskListScreen = React.memo(
             icon={<Icon name="plus" size={24} color="white" />}
           />
         )}
-        <TaskEntryBar refreshParentTasks={loadTasks} defaultTags={defaultTags} />
+        <TaskEntryBar
+          refreshParentTasks={loadTasks}
+          defaultTags={defaultTags}
+        />
       </View>
     );
   }

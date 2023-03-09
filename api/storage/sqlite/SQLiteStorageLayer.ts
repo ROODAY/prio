@@ -61,11 +61,11 @@ export class SQLiteStorageLayer implements StorageLayer {
   }
 
   async getViewByName(name: string): Promise<View | null> {
-    return await this.viewRepository.findOneBy({ name })
+    return await this.viewRepository.findOneBy({ name });
   }
 
   async getTagbyName(name: string): Promise<Tag | null> {
-    return await this.tagRepository.findOneBy({ name })
+    return await this.tagRepository.findOneBy({ name });
   }
 
   async getOrAddTagByName(name: string): Promise<Tag> {
@@ -102,7 +102,7 @@ export class SQLiteStorageLayer implements StorageLayer {
   async updateViewSortBy(id: string, sortBy: SortBy): Promise<void> {
     const view = await this.viewRepository.findOneBy({ id });
     if (view !== null) {
-      await this.viewRepository.save({ ...view, sortBy })
+      await this.viewRepository.save({ ...view, sortBy });
     }
   }
 

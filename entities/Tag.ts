@@ -6,7 +6,7 @@ import {
   ManyToMany,
   JoinTable,
 } from "typeorm/browser";
-import { v4 as uuidv4 } from "uuid";
+import * as Crypto from "expo-crypto";
 import Task from "./Task";
 import View from "./View";
 
@@ -15,7 +15,7 @@ import View from "./View";
 export default class Tag {
   constructor(name: string) {
     this.name = name;
-    this.id = uuidv4();
+    this.id = Crypto.randomUUID();
   }
 
   @PrimaryColumn("uuid")
