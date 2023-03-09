@@ -22,4 +22,9 @@ export default {
   web: {
     favicon: "./assets/images/favicon.png",
   },
+  extra: {
+    eas: {
+      projectId: "ddca2c96-8aa4-43eb-be1a-001217c149b8"
+    }
+  }
 };
