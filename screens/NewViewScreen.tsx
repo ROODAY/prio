@@ -11,6 +11,9 @@ import { StorageLayerContext } from "../api/storage/StorageLayer";
 import { StyledDateTimePicker } from "../components/StyledDateTimePicker";
 import * as Notifications from "expo-notifications";
 
+import Pred, { Predicate, tryParse } from "../predicates/Predicate";
+import React from "react";
+
 const NewViewScreen = ({
   navigation,
 }: NativeStackScreenProps<RootStackParamList>) => {
@@ -30,7 +33,10 @@ const NewViewScreen = ({
   }, []);
 
   const uploadview = async () => {
-    await storageLayer?.addView(view);
+    const predicate = JSON.stringify(
+      new Pred.And(view.tags.map((tag) => new Pred.Tag(tag)))
+    );
+    await storageLayer?.addView({ ...view, predicate });
     setView({ ...new TaskView(), tags: [] });
     navigation.goBack();
   };
@@ -51,7 +57,7 @@ const NewViewScreen = ({
           placeholderTextColor: textColor,
         }}
         inputStyle={{
-          color: textColor
+          color: textColor,
         }}
         suggestions={tags}
         onChangeTags={(tags) => setView({ ...view, tags })}

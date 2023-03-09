@@ -7,7 +7,7 @@ import {
   ManyToMany,
   JoinTable,
 } from "typeorm/browser";
-import * as Crypto from 'expo-crypto';
+import * as Crypto from "expo-crypto";
 import Tag from "./Tag";
 
 export type Status =

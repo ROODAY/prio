@@ -92,7 +92,7 @@ export const TaskFields: React.FC<TaskFieldsProps> = ({ task, setTask }) => {
           placeholderTextColor: textColor,
         }}
         inputStyle={{
-          color: textColor
+          color: textColor,
         }}
         suggestions={tags}
         onChangeTags={(tags) => setTask({ ...task, tags })}

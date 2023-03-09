@@ -2,7 +2,7 @@ import { Tag, Task } from "../entities";
 
 export interface Predicate {
   type: string;
-  evaluate(task: Task): boolean
+  evaluate(task: Task): boolean;
 }
 
 class TagPredicate implements Predicate {
@@ -14,7 +14,7 @@ class TagPredicate implements Predicate {
   }
 
   evaluate(task: Task): boolean {
-    return task.tags.some(tag => tag.name === this.tag.name);
+    return task.tags.some((tag) => tag.name === this.tag.name);
   }
 }
 
@@ -36,7 +36,7 @@ class NotPredicate implements Predicate {
   private predicate: Predicate;
 
   constructor(predicate: Predicate) {
-    this.predicate = predicate
+    this.predicate = predicate;
   }
 
   evaluate(task: Task): boolean {
@@ -49,13 +49,14 @@ class AndPredicate implements Predicate {
   private predicates: Predicate[];
 
   constructor(predicates: Predicate[]) {
-    this.predicates = predicates
+    this.predicates = predicates;
   }
 
   evaluate(task: Task): boolean {
-    return this.predicates.reduce((acc, cur) =>
-      acc && cur.evaluate(task)
-      , true);
+    return this.predicates.reduce(
+      (acc, cur) => acc && cur.evaluate(task),
+      true
+    );
   }
 }
 
@@ -64,20 +65,20 @@ class OrPredicate implements Predicate {
   private predicates: Predicate[];
 
   constructor(predicates: Predicate[]) {
-    this.predicates = predicates
+    this.predicates = predicates;
   }
 
   evaluate(task: Task): boolean {
-    return this.predicates.reduce((acc, cur) =>
-      acc || cur.evaluate(task)
-      , false);
+    return this.predicates.reduce(
+      (acc, cur) => acc || cur.evaluate(task),
+      false
+    );
   }
-
 }
 
 export const tryParse = (obj: any): any => {
   if (Array.isArray(obj)) {
-    return obj.map(i => tryParse(i));
+    return obj.map((i) => tryParse(i));
   }
 
   if (!obj.hasOwnProperty("type")) return obj;
@@ -85,20 +86,19 @@ export const tryParse = (obj: any): any => {
   target = Object.assign(target, obj);
 
   for (const key in target) {
-    target[key] = tryParse(target[key])
+    target[key] = tryParse(target[key]);
   }
 
   return target;
-}
+};
 
 const typeMapping: Record<string, any> = {
-  "tag": TagPredicate,
-  "boolean": BooleanPredicate,
-  "not": NotPredicate,
-  "and": AndPredicate,
-  "or": OrPredicate
-}
-
+  tag: TagPredicate,
+  boolean: BooleanPredicate,
+  not: NotPredicate,
+  and: AndPredicate,
+  or: OrPredicate,
+};
 
 const PredicateContainer = {
   Tag: TagPredicate,
@@ -106,6 +106,6 @@ const PredicateContainer = {
   Not: NotPredicate,
   And: AndPredicate,
   Or: OrPredicate,
-}
+};
 
 export default PredicateContainer;

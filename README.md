@@ -24,6 +24,12 @@ PS R:\Documents\GitHub\Prio-Frontend> npm --version
 - npm run web
 ```
 
+### Generating APK
+
+```
+eas build -p android --profile preview
+```
+
 ## Ideas
 
 MVP

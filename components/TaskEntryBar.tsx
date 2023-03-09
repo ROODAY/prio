@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import { Tag, Task } from "../entities";
 import { TaskFields } from "../screens/NewTaskScreen";
-import { View } from "../components/Themed";
+import { useThemeColor, View } from "../components/Themed";
 import { Animated } from "react-native";
 import { Button, Input, Icon } from "@rneui/themed";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
@@ -18,10 +18,18 @@ type TaskEntryBarProps = {
   defaultTags?: Tag[];
 };
 
-const TaskEntryBar: React.FC<TaskEntryBarProps> = ({ refreshParentTasks, defaultTags }) => {
-  const [task, setTask] = useState<Task>({ ...new Task("me"), tags: defaultTags ?? [] });
+const TaskEntryBar: React.FC<TaskEntryBarProps> = ({
+  refreshParentTasks,
+  defaultTags,
+}) => {
+  const [task, setTask] = useState<Task>({
+    ...new Task("me"),
+    tags: defaultTags ?? [],
+  });
   const [collapsed, setCollapsed] = useState(true);
   const storageLayer = useContext(StorageLayerContext);
+
+  const textColor = useThemeColor({}, "text");
 
   const saveTask = async () => {
     await storageLayer!.addTask(task);
@@ -31,7 +39,7 @@ const TaskEntryBar: React.FC<TaskEntryBarProps> = ({ refreshParentTasks, default
 
   useEffect(() => {
     setTask({ ...new Task("me"), tags: defaultTags ?? [] });
-  }, [defaultTags])
+  }, [defaultTags]);
 
   return (
     <View style={{ borderWidth: 2, borderColor: "gray" }}>
@@ -45,6 +53,7 @@ const TaskEntryBar: React.FC<TaskEntryBarProps> = ({ refreshParentTasks, default
             value={task.title}
             onChangeText={(title) => setTask({ ...task, title })}
             containerStyle={{ flex: 1 }}
+            inputStyle={{ color: textColor }}
           />
           <Button
             style={{ flex: 1 }}
@@ -60,13 +69,8 @@ const TaskEntryBar: React.FC<TaskEntryBarProps> = ({ refreshParentTasks, default
           <View
             style={{ flexDirection: "row", justifyContent: "space-around" }}
           >
-            <Button style={{ flexGrow: 1 }}
-              onPress={() => setCollapsed(true)} >
-              <Icon
-                name="expand-more"
-                color="white"
-
-              />
+            <Button style={{ flexGrow: 1 }} onPress={() => setCollapsed(true)}>
+              <Icon name="expand-more" color="white" />
             </Button>
             <Button
               style={{ flexGrow: 1 }}

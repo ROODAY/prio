@@ -28,7 +28,7 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
     await storageLayer?.updateTask(task);
     setTask(task);
     refreshParentTasks();
-  }
+  };
 
   return (
     <ListItem bottomDivider onPress={taskOnPress}>
@@ -38,27 +38,40 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
           backgroundColor:
             task.status == "completed" ? "lightgrey" : "transparent",
           color: "red",
-          alignItems: "center"
+          alignItems: "center",
         }}
       >
-        <Button buttonStyle={{ backgroundColor: task.tags.some(t => t.name === "My Day") ? "blue" : "transparent" }}>
+        <Button
+          buttonStyle={{
+            backgroundColor: task.tags.some((t) => t.name === "My Day")
+              ? "blue"
+              : "transparent",
+          }}
+        >
           <Icon
             name="checklist"
             type="octicon"
-            color={task.tags.some(t => t.name === "My Day") ? "white" : "gray"}
+            color={
+              task.tags.some((t) => t.name === "My Day") ? "white" : "gray"
+            }
             backgroundColor="transparent"
             onPress={async () => {
               const myDayTag = await storageLayer?.getTagbyName("My Day");
               if (!myDayTag) return;
-              if (task.tags.some(t => t.id === myDayTag?.id)) {
-                updateTask({ ...task, tags: task.tags.filter(t => t.id !== myDayTag?.id) });
+              if (task.tags.some((t) => t.id === myDayTag?.id)) {
+                updateTask({
+                  ...task,
+                  tags: task.tags.filter((t) => t.id !== myDayTag?.id),
+                });
               } else {
                 updateTask({ ...task, tags: [...task.tags, myDayTag] });
               }
             }}
           />
         </Button>
-        <View style={{ flex: 1, backgroundColor: "transparent", marginLeft: 10 }}>
+        <View
+          style={{ flex: 1, backgroundColor: "transparent", marginLeft: 10 }}
+        >
           <ListItem.Title
             style={{ color: task.status == "completed" ? "grey" : "black" }}
           >
@@ -71,12 +84,17 @@ const TaskListItem: React.FC<TaskListItemProps> = ({
           </ListItem.Subtitle>
         </View>
         <CheckBox
-          checked={task.tags.some(t => t.name === COMPLETED_TAG_NAME)}
+          checked={task.tags.some((t) => t.name === COMPLETED_TAG_NAME)}
           onPress={async () => {
-            const completedTag = await storageLayer?.getTagbyName(COMPLETED_TAG_NAME);
+            const completedTag = await storageLayer?.getTagbyName(
+              COMPLETED_TAG_NAME
+            );
             if (!completedTag) return;
-            if (task.tags.some(t => t.id === completedTag?.id)) {
-              updateTask({ ...task, tags: task.tags.filter(t => t.id !== completedTag?.id) });
+            if (task.tags.some((t) => t.id === completedTag?.id)) {
+              updateTask({
+                ...task,
+                tags: task.tags.filter((t) => t.id !== completedTag?.id),
+              });
             } else {
               updateTask({ ...task, tags: [...task.tags, completedTag] });
             }

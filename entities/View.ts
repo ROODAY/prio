@@ -6,7 +6,7 @@ import {
   Check,
   JoinTable,
 } from "typeorm/browser";
-import * as Crypto from 'expo-crypto';
+import * as Crypto from "expo-crypto";
 import { SortBy } from "../types";
 import Tag from "./Tag";
 
@@ -16,6 +16,7 @@ export default class View {
   constructor(name?: string) {
     this.name = name ?? "";
     this.id = Crypto.randomUUID();
+    this.sortBy = "name";
   }
 
   @PrimaryColumn("uuid")
@@ -27,9 +28,9 @@ export default class View {
   name!: string;
 
   @Column({
-    type: "text"
+    type: "text",
   })
-  sortBy!: SortBy
+  sortBy!: SortBy;
 
   @Column("datetime", { nullable: true })
   dueStart!: Date;
@@ -55,7 +56,7 @@ export default class View {
   tags!: Tag[];
 
   @Column({
-    type: "text"
+    type: "text",
   })
   predicate!: string;
 
