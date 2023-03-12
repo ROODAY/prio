@@ -1,3 +1,4 @@
+import { timeStamp } from "console";
 import { Tag, Task } from "../entities";
 
 export interface Predicate {
@@ -15,6 +16,27 @@ class TagPredicate implements Predicate {
 
   evaluate(task: Task): boolean {
     return task.tags.some((tag) => tag.name === this.tag.name);
+  }
+}
+
+class OnlyTagPredicate implements Predicate {
+  type: string = "onlytag";
+  private tag: Tag;
+
+  constructor(tag: Tag) {
+    this.tag = tag;
+  }
+
+  evaluate(task: Task): boolean {
+    return task.tags.length === 1 && task.tags[0].id === this.tag.id;
+  }
+}
+
+class NoTagPredicate implements Predicate {
+  type: string = "notag";
+
+  evaluate(task: Task): boolean {
+    return task.tags.length === 0;
   }
 }
 
@@ -92,8 +114,11 @@ export const tryParse = (obj: any): any => {
   return target;
 };
 
+// can we find a way to link the keys to the class, perhaps a static var?
 const typeMapping: Record<string, any> = {
   tag: TagPredicate,
+  onlytag: OnlyTagPredicate,
+  notag: NoTagPredicate,
   boolean: BooleanPredicate,
   not: NotPredicate,
   and: AndPredicate,
@@ -102,6 +127,8 @@ const typeMapping: Record<string, any> = {
 
 const PredicateContainer = {
   Tag: TagPredicate,
+  OnlyTag: OnlyTagPredicate,
+  NoTag: NoTagPredicate,
   Boolean: BooleanPredicate,
   Not: NotPredicate,
   And: AndPredicate,
