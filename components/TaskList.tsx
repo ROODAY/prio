@@ -1,19 +1,20 @@
-import React from "react";
-import { ScrollView, RefreshControl } from "react-native";
+import React, { useCallback, useState } from "react";
 import TaskListItem from "../components/TaskListItem";
 import Task from "../entities/Task";
 import DraggableFlatList, {
   ScaleDecorator,
   RenderItemParams,
 } from "react-native-draggable-flatlist";
-import { TouchableOpacity } from "react-native-gesture-handler";
+import { RefreshControl, TouchableOpacity } from "react-native-gesture-handler";
+import * as Haptics from 'expo-haptics';
+import { View } from "react-native";
 
 type TaskListProps = {
   loading: boolean;
   refreshTasks: (showLoader?: boolean) => void;
   tasks: Task[];
   viewTask: (taskId: string) => void;
-  setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
+  setTasks: (tasks: Task[]) => void;
 };
 
 const TaskList: React.FC<TaskListProps> = ({
@@ -23,32 +24,48 @@ const TaskList: React.FC<TaskListProps> = ({
   viewTask,
   setTasks,
 }) => {
-  const renderItem = ({ item, drag, isActive }: RenderItemParams<Task>) => (
-    <ScaleDecorator>
-      <TouchableOpacity onLongPress={drag} disabled={isActive}>
-        <TaskListItem
-          task={item}
-          taskOnPress={() => viewTask(item.id)}
-          refreshParentTasks={refreshTasks}
-        />
-      </TouchableOpacity>
-    </ScaleDecorator>
-  );
+  const [isDragging, setIsDragging] = useState(false);
+
+  const renderItem = ({ item, drag, isActive }: RenderItemParams<Task>) => {
+    return (
+      <ScaleDecorator>
+        <TouchableOpacity onLongPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+          drag()
+        }}
+          onPressOut={() => console.log("press out")}
+          disabled={isActive}>
+          <TaskListItem
+            task={item}
+            taskOnPress={() => {/*viewTask(item.id)*/ }}
+            refreshParentTasks={refreshTasks}
+          />
+        </TouchableOpacity>
+      </ScaleDecorator>
+    );
+  }
 
   return (
     <DraggableFlatList
       data={tasks}
-      onDragEnd={({ data }) => setTasks(data)}
+      onDragBegin={() => setIsDragging(true)}
+      onDragEnd={({ data }) => {
+        setTasks(data);
+        setTimeout(() => {
+          setIsDragging(false);
+        }, 0);
+      }}
       renderItem={renderItem}
       keyExtractor={(item) => item.id}
       refreshControl={
         <RefreshControl
+          enabled={!isDragging}
           refreshing={loading}
           onRefresh={() => refreshTasks(true)}
         />
       }
       containerStyle={{
-        flex: 1,
+        flex: 1
       }}
     />
   );

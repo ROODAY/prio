@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import 'react-native-gesture-handler';
 import React, { useEffect, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -12,8 +13,15 @@ import { Text } from "./components/Themed";
 import StorageLayer, { StorageLayerContext } from "./api/storage/StorageLayer";
 import SQLiteStorageLayerFactory from "./api/storage/sqlite/SQLiteStorageLayer";
 
-import { PermissionStatus } from "expo-modules-core";
+import { PermissionStatus, Platform } from "expo-modules-core";
 import * as Notifications from "expo-notifications";
+import { UIManager } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+
+if (Platform.OS === 'android') {
+  UIManager.setLayoutAnimationEnabledExperimental &&
+    UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 export default function App() {
   const isLoadingComplete = useCachedResources();
@@ -59,18 +67,20 @@ export default function App() {
     return null;
   } else {
     return (
-      <SafeAreaProvider>
-        <StorageLayerContext.Provider value={storageLayer}>
-          {storageLayer === undefined ? (
-            <Text>Loading...</Text>
-          ) : (
-            <>
-              <Navigation colorScheme={colorScheme} />
-              <StatusBar />
-            </>
-          )}
-        </StorageLayerContext.Provider>
-      </SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <StorageLayerContext.Provider value={storageLayer}>
+            {storageLayer === undefined ? (
+              <Text>Loading...</Text>
+            ) : (
+              <>
+                <Navigation colorScheme={colorScheme} />
+                <StatusBar />
+              </>
+            )}
+          </StorageLayerContext.Provider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     );
   }
 }

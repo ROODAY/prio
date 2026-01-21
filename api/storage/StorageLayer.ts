@@ -30,6 +30,8 @@ export default interface StorageLayer {
 
   updateTask(task: Task): Promise<void>;
 
+  updateTasks(tasks: Task[]): Promise<void>;
+
   updateView(view: View): Promise<void>;
 
   updateViewSortBy(id: string, sortBy: SortBy): Promise<void>;

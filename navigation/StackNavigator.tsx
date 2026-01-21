@@ -2,9 +2,8 @@ import {
   createNativeStackNavigator,
   NativeStackHeaderProps,
 } from "@react-navigation/native-stack";
-import React, { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { StatusBar } from "react-native";
-import { Task } from "../entities";
 import NewTaskScreen from "../screens/NewTaskScreen";
 import NewViewScreen from "../screens/NewViewScreen";
 import ReviewTaskScreen from "../screens/ReviewTaskScreen";
@@ -16,11 +15,16 @@ import { Button, Icon } from "@rneui/themed";
 import { DrawerActions, RouteProp } from "@react-navigation/native";
 import { RootStackParamList, SortBy } from "../types";
 import { StorageLayerContext } from "../api/storage/StorageLayer";
-import { RotateInUpLeft } from "react-native-reanimated";
+import DropDownPicker from 'react-native-dropdown-picker';
+import TestScreen from "../screens/TestScreen";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const StackNavigator = () => {
   const storageLayer = useContext(StorageLayerContext);
+  const [loading, setLoading] = useState(true);
+  const [initialParams, setInitialParams] = useState({});
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [selectedSortBy, setSelectedSortBy] = useState<SortBy>(SortBy.EntryDate);
 
   const updateSortBy = async (val: SortBy, props: NativeStackHeaderProps) => {
     if (props.route.name === "Custom View") {
@@ -32,7 +36,23 @@ const StackNavigator = () => {
     }
   };
 
-  return (
+  const loadInitialParams = async () => {
+    const view = await storageLayer?.getViewByName("Inbox");
+    if (view) {
+      setInitialParams({
+        viewId: view.id,
+        viewName: view.name,
+        sortBy: view.sortBy
+      });
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadInitialParams();
+  }, [storageLayer]);
+
+  return loading ? null : (
     <Stack.Navigator
       screenOptions={{
         header: (props) => {
@@ -60,14 +80,21 @@ const StackNavigator = () => {
               >
                 {props.options.title ?? props.route.name}
               </Text>
-              <Button
-                title="Sort By Due Date"
-                onPress={() => updateSortBy("dueDate", props)}
+              <DropDownPicker
+                open={dropdownOpen}
+                setOpen={setDropdownOpen}
+                value={selectedSortBy}
+                setValue={setSelectedSortBy}
+                items={Object.entries(SortBy).map(([key, value]) => ({ label: key, value }))}
+                containerStyle={{ width: 125 }}
+                placeholder="Sort"
+                onSelectItem={(item) => item.value && updateSortBy(item.value, props)}
               />
             </View>
           );
         },
       }}
+      initialRouteName="Custom View"
     >
       <Stack.Screen name="Review Tasks" component={ReviewTaskScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
@@ -77,9 +104,11 @@ const StackNavigator = () => {
         name="Custom View"
         component={TaskListScreen}
         options={({ route }) => ({ title: route.params.viewName })}
+        initialParams={initialParams}
       />
       <Stack.Screen name="Add Task" component={NewTaskScreen} />
       <Stack.Screen name="View Task" component={ViewTaskScreen} />
+      <Stack.Screen name="Test" component={TestScreen} />
     </Stack.Navigator>
   );
 };

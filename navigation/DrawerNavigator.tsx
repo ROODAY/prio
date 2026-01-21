@@ -23,8 +23,10 @@ import { COMPLETED_TAG_NAME, MY_DAY_TAG_NAME } from "../constants/Strings";
 
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
+import { SortBy } from "../types";
 
 type BuiltInViewIds = {
+  inboxViewId: string;
   allTasksViewId: string;
   uncompletedTasksViewId: string;
   completedTasksViewId: string;
@@ -37,6 +39,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   const [views, setViews] = useState<View[]>([]);
   const textColor = useThemeColor({}, "text");
   const [builtInViewIds, setBuiltInViewIds] = useState<BuiltInViewIds>({
+    inboxViewId: "",
     allTasksViewId: "",
     uncompletedTasksViewId: "",
     completedTasksViewId: "",
@@ -72,7 +75,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       if (view === null) {
         view = new View(viewName);
         view.predicate = JSON.stringify(predicate);
-        view.sortBy = "name";
+        view.sortBy = SortBy.EntryDate;
         await storageLayer?.addView(view);
       }
 
@@ -92,6 +95,10 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
         return tag;
       };
 
+      const inboxViewId = await initView(
+        "Inbox",
+        new Pred.NoTag(),
+      )
       const allTasksViewId = await initView(
         "All Tasks",
         new Pred.Boolean(true)
@@ -113,20 +120,12 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
       );
 
       setBuiltInViewIds({
+        inboxViewId,
         allTasksViewId,
         uncompletedTasksViewId,
         completedTasksViewId,
         myDayViewId,
       });
-
-      navigation.dispatch(
-        StackActions.push("Custom View", {
-          viewId: allTasksViewId,
-          viewName: "All Tasks",
-          sortBy: "name",
-        })
-      );
-      navigation.dispatch(DrawerActions.closeDrawer());
     };
 
     initBuiltInViews();
@@ -135,6 +134,19 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
   return (
     <DrawerContentScrollView {...props}>
       <DrawerItemList {...props} />
+      <DrawerItem
+        label="Inbox"
+        onPress={() => {
+          navigation.dispatch(
+            StackActions.push("Custom View", {
+              viewId: builtInViewIds.inboxViewId,
+              viewName: "Inbox",
+              sortBy: "name",
+            })
+          );
+          navigation.dispatch(DrawerActions.closeDrawer());
+        }}
+      />
       <DrawerItem
         label="My Day"
         onPress={() => {
@@ -242,6 +254,13 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
           ).catch((error) => {
             console.log(error);
           });
+        }}
+      />
+      <DrawerItem
+        label="Test"
+        onPress={() => {
+          navigation.dispatch(StackActions.push("Test"));
+          navigation.dispatch(DrawerActions.closeDrawer());
         }}
       />
     </DrawerContentScrollView>

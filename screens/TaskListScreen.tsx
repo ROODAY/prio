@@ -7,49 +7,32 @@ import { StorageLayerContext } from "../api/storage/StorageLayer";
 import TaskList from "../components/TaskList";
 
 import { View } from "../components/Themed";
-import { Tag, Task, View as TaskView } from "../entities";
+import { Tag, Task } from "../entities";
 import { RootStackParamList, SortBy } from "../types";
 import TaskEntryBar from "../components/TaskEntryBar";
 import { Predicate, tryParse } from "../predicates/Predicate";
 
-type TaskListScreenProps = (
-  | NativeStackScreenProps<RootStackParamList, "All Tasks">
-  | NativeStackScreenProps<RootStackParamList, "Completed Tasks">
-  | NativeStackScreenProps<RootStackParamList, "Uncompleted Tasks">
-  | NativeStackScreenProps<RootStackParamList, "Custom View">
-) & {
-  predicate?: (task: Task, index: number, array: Task[]) => boolean;
-};
-
-type PredicateType = (task: Task, index: number, array: Task[]) => boolean;
-
-const generatePredicateFromView =
-  (view: TaskView): PredicateType =>
-  (task: Task, index: number, array: Task[]) => {
-    let shouldInclude = true;
-    if (view.tags && view.tags.length > 0) {
-      shouldInclude =
-        shouldInclude &&
-        view.tags.every((tag) =>
-          task.tags.find((taskTag) => taskTag.id === tag.id)
-        );
-    }
-    return shouldInclude;
-  };
+type OrderMap = {
+  [key: string]: number;
+}
 
 const TaskListScreen = React.memo(
-  ({ navigation, predicate, route }: TaskListScreenProps) => {
-    const [loading, setLoading] = useState(true);
+  ({ navigation, route }: NativeStackScreenProps<RootStackParamList, "Custom View">) => {
+    const [loading, setLoading] = useState(false);
     const [tasks, setTasks] = useState<Task[]>([]);
     const storageLayer = useContext(StorageLayerContext);
     const [defaultTags, setDefaultTags] = useState<Tag[]>([]);
 
-    const sortTasks = (tasks: Task[], sortBy: SortBy): Task[] => {
+    const sortTasks = <E extends SortBy>(tasks: Task[], sortBy: SortBy, orderMap: OrderMap): Task[] => {
       switch (sortBy) {
         case "dueDate":
           return tasks.sort((a, b) => (a.due > b.due ? 1 : -1));
         case "name":
           return tasks.sort((a, b) => (a.title > b.title ? 1 : -1));
+        case "entry":
+          return tasks.sort((a, b) => (a.entry < b.entry ? 1 : -1));
+        case "custom":
+          return tasks.sort((a, b) => (orderMap[a.id] - orderMap[b.id]))
         default:
           return tasks.sort();
       }
@@ -57,36 +40,48 @@ const TaskListScreen = React.memo(
 
     const loadTasks = async (showLoader?: boolean, sortBy?: SortBy) => {
       if (showLoader) setLoading(true);
-      const tasks = await storageLayer?.getAllTasks();
-      if (tasks !== undefined) {
-        if (predicate) {
-          setTasks(sortTasks(tasks.filter(predicate), sortBy ?? "name"));
-        } else if (route.name === "Custom View" && route.params.viewId) {
-          const view = await storageLayer!.getViewById(route.params.viewId);
-          if (view) {
-            const predicate: Predicate = tryParse(JSON.parse(view.predicate));
-            setTasks(tasks.filter((task) => predicate.evaluate(task)));
-          }
-        } else {
-          setTasks(tasks);
-        }
+      if (storageLayer === undefined) return;
+
+      const tasks = await storageLayer.getAllTasks();
+      const view = await storageLayer.getViewById(route.params.viewId);
+      if (view === null) return;
+
+      console.log(view)
+
+      setDefaultTags(view.tags)
+      const predicate: Predicate = tryParse(JSON.parse(view.predicate));
+      let orderMap = {};
+      if (view.customSortOrder) {
+        orderMap = JSON.parse(view.customSortOrder) as OrderMap;
       }
+
+      setTasks(sortTasks(tasks.filter((task) => predicate.evaluate(task)), route.params.sortBy, orderMap));
+
       if (showLoader) setLoading(false);
     };
 
     useEffect(() => {
-      loadTasks(true);
-      const unsubscribe = navigation.addListener("focus", async () => {
-        let sortBy: SortBy = "name";
-        if (route.name === "Custom View") {
-          const view = await storageLayer?.getViewById(route.params.viewId);
-          setDefaultTags(view?.tags ?? []);
-          sortBy = route.params.sortBy;
-        }
-        loadTasks(false, sortBy);
-      });
-      return unsubscribe;
+      loadTasks(false, route.params.sortBy);
     }, [navigation, route]);
+
+    const reorderTasks = async (tasks: Task[]) => {
+      setTasks(tasks)
+
+      if (storageLayer === undefined) throw "Storage layer undefined";
+
+
+      let customSortOrder: OrderMap = {};
+      customSortOrder = tasks.reduce((orderMap, task, index) => {
+        orderMap[task.id] = index;
+        return orderMap;
+      }, customSortOrder);
+
+      const view = await storageLayer.getViewById(route.params.viewId);
+      if (view === null) throw "View is null!";
+      view.customSortOrder = JSON.stringify(customSortOrder);
+      console.log(view.customSortOrder);
+      storageLayer.updateView(view);
+    }
 
     return (
       <View style={styles.container}>
@@ -94,16 +89,9 @@ const TaskListScreen = React.memo(
           loading={loading}
           refreshTasks={loadTasks}
           tasks={tasks}
-          setTasks={setTasks}
+          setTasks={reorderTasks}
           viewTask={(taskId) => navigation.navigate("View Task", { taskId })}
         />
-        {false && (
-          <FAB
-            onPress={() => navigation.navigate("Add Task")}
-            placement="right"
-            icon={<Icon name="plus" size={24} color="white" />}
-          />
-        )}
         <TaskEntryBar
           refreshParentTasks={loadTasks}
           defaultTags={defaultTags}

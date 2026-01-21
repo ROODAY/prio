@@ -95,6 +95,10 @@ export class SQLiteStorageLayer implements StorageLayer {
     await this.taskRepository.save(task);
   }
 
+  async updateTasks(tasks: Task[]): Promise<void> {
+    await this.taskRepository.save(tasks);
+  }
+
   async updateView(view: View): Promise<void> {
     await this.viewRepository.save(view);
   }

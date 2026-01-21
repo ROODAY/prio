@@ -10,7 +10,7 @@ import Task from "./entities/Task";
 
 declare global {
   namespace ReactNavigation {
-    interface RootParamList extends RootStackParamList {}
+    interface RootParamList extends RootStackParamList { }
   }
 }
 
@@ -52,6 +52,7 @@ export type RootStackParamList = {
   "View Task": { taskId: string };
   "Review Tasks": undefined;
   Main: { screen: string };
+  Test: undefined;
 };
 
 export type RootStackScreenProps<Screen extends keyof RootStackParamList> =
@@ -68,4 +69,9 @@ export type RootTabScreenProps<Screen extends keyof RootTabParamList> =
     NativeStackScreenProps<RootStackParamList>
   >;
 
-export type SortBy = "dueDate" | "name";
+export enum SortBy {
+  DueDate = "dueDate",
+  Name = "name",
+  EntryDate = "entry",
+  Custom = "custom"
+};

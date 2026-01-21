@@ -16,7 +16,7 @@ export default class View {
   constructor(name?: string) {
     this.name = name ?? "";
     this.id = Crypto.randomUUID();
-    this.sortBy = "name";
+    this.sortBy = SortBy.EntryDate;
   }
 
   @PrimaryColumn("uuid")
@@ -59,6 +59,12 @@ export default class View {
     type: "text",
   })
   predicate!: string;
+
+  @Column({
+    type: "text",
+    nullable: true
+  })
+  customSortOrder!: string;
 
   @Column("text", { nullable: true })
   priorities!: string;
