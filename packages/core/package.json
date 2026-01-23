@@ -1,0 +1,13 @@
+{
+  "name": "@prio/core",
+  "version": "1.0.0",
+  "description": "Platform-agnostic TypeScript reference implementation for Prio todo app",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {},
+  "dependencies": {
+    "@automerge/automerge-repo": "^0.0.1-alpha.15",
+    "@automerge/automerge": "^2.1.0"
+  },
+  "private": true
+}
