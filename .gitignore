@@ -30,3 +30,7 @@ credentials.json
 automerge-*.txt
 automerge-*.md
 Tasks.json
+
+# Rust
+target/
+.spike-data/

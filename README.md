@@ -1,80 +1,34 @@
 # Prio
 
-A local-first, cross-platform todo app built with native client apps and Automerge (CRDT).
+Prio is a to-do app the owner controls end to end. It replaces Google Tasks as a daily driver: a faithful clone of the Google Tasks experience on Android, iOS and desktop web, with multi-device sync, self-hosted. Internals follow Taskwarrior (TaskChampion); the user experience follows Google Tasks.
 
-## Architecture
+The earlier Kotlin/Automerge Android app is archived at git tag `legacy-kotlin-automerge`.
 
-This is a **monorepo** containing multiple client applications that share business logic:
+## Layout
 
-- `apps/android/` - Native Android app (Kotlin + Jetpack Compose)
-- `packages/core/` - Shared TypeScript business logic (reference implementation)
-
-### Current Stack (Phase 1 - Android)
-
-- **UI**: Native Android (Kotlin + Jetpack Compose)
-- **Data Layer**: Automerge via `automerge-java` (official Java/Kotlin wrapper)
-- **Persistence**: File-based storage (Automerge document binary)
-- **State Management**: Automerge CRDT documents
-
-### Native Automerge Integration
-
-We use **Automerge Java** (`org.automerge:automerge`) which:
-- Wraps the Rust Automerge core
-- Provides a clean Java/Kotlin API
-- Works natively on Android
-- No custom bridge needed!
-
-## Prerequisites
-
-- **Android Studio** (latest stable)
-- **JDK 17+**
-- **Kotlin** (comes with Android Studio)
-
-## Setup
-
-### 1. Install Dependencies
-
-```bash
-npm install  # For packages/core (TypeScript)
+```
+crates/prio-core     Rust. Domain rules + engine over TaskChampion. The only place business logic lives.
+crates/prio-wasm     Thin wasm-bindgen wrapper (IndexedDB storage).
+crates/prio-cli      Thin dev/admin CLI (SQLite storage).
+apps/mobile          Flutter app (Android + iOS).
+apps/web             React + TypeScript + Vite.
+deploy/              docker-compose: taskchampion-sync-server + Caddy.
+docs/                Design and plans.
 ```
 
-### 2. Open Android Project
-
-Open `apps/android/` in Android Studio. Gradle will sync automatically.
-
-### 3. Build and Run
-
-```bash
-cd apps/android
-./gradlew assembleDebug    # Build APK
-./gradlew installDebug     # Install on connected device
-```
-
-Or use Android Studio's Run button.
+Only `crates/prio-core` exists so far; the rest arrive in later tasks.
 
 ## Development
 
-### Android App
-
-```bash
-cd apps/android
-./gradlew assembleDebug    # Build APK
-./gradlew installDebug     # Install on connected device
+```sh
+cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-### Shared Core (TypeScript)
+Sync-server tests read `PRIO_SYNC_URL`; they skip locally if it is unset. Run a server with:
 
-The `packages/core` contains shared business logic that can be:
-- Used directly by web app (when added)
-- Ported to Kotlin for Android (manual port, or use as reference)
+```sh
+taskchampion-sync-server --listen 127.0.0.1:8080 --data-dir <tmp>
+PRIO_SYNC_URL=http://127.0.0.1:8080 cargo test --workspace
+```
 
-## Next Steps
-
-1. Complete Automerge CRUD operations
-2. Implement simple todo list UI
-3. Test basic functionality
-4. Add web app (Phase 2)
-
-## License
-
-See `LICENSE` file.
+Building for wasm32 needs clang. On Windows, put the Android NDK's `llvm/prebuilt/windows-x86_64/bin` on `PATH` and set `CC_wasm32_unknown_unknown=clang` and `AR_wasm32_unknown_unknown=llvm-ar`. On Ubuntu, `apt-get install clang llvm`.
