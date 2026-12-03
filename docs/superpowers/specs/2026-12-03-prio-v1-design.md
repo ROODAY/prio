@@ -80,7 +80,7 @@ The spike showed calls into the core must be serialized. On the phone, the core'
 - The engine keeps an in-memory index of tasks, updated incrementally on commit, and emits a **change event** (a revision number) after every local commit and every sync that brought changes.
 - The UI asks for **view models**: the list of lists, a list's view (open tasks as a parent/subtask tree in display order, plus completed tasks), the starred view, and task detail. It re-renders on change events. No platform does its own sorting, grouping or recurrence math.
 - Errors are typed: sync-unreachable, auth-rejected, corrupt, invalid-input.
-- Long syncs must never block reads or edits from the UI. Reads are served from the in-memory index.
+- Reads never wait: they are served from an immutable snapshot of the in-memory index. Edits queue behind a running sync (normally well under a second) and the UI does not freeze while they wait.
 
 ### 5.3 Sync triggers
 - On app open and resume.
@@ -149,23 +149,25 @@ Each task is a TaskChampion task, a string-to-string map. **Prio reads and write
 | Title | `description` | Taskwarrior-native |
 | Details | `prio.details` | Taskwarrior has no notes field; annotations are timestamped log entries, not an editable body |
 | List membership | `project` = list name; absent = "My Tasks" | Taskwarrior-native: one project per task, as decided with the owner |
-| List records | A record with status `prio-list`; `description` = list name; `prio.order`; `prio.sort` | Needed for empty lists, list order and sort mode. Taskwarrior ignores unknown statuses, so these stay out of the `task` CLI's way |
+| List records | A record with status `prio-list` (or `deleted`) and `prio.kind` = `list`; `description` = list name; `prio.order`; `prio.sort` | Needed for empty lists, list order and sort mode. Taskwarrior ignores unknown statuses, so these stay out of the `task` CLI's way |
 | Starred | tag `starred` + `prio.starred_at` (timestamp) | The timestamp drives "Starred recently" |
 | Subtask | `prio.parent` = parent uuid | Not Taskwarrior's `parent`, which belongs to its recurrence |
 | Manual order | `prio.order` = fractional-index string, scoped to (list, parent) | Ties (concurrent inserts) break by uuid; the UI must tolerate ties |
 | Date / time | `due` timestamp; `prio.allday` = `1` for date-only, stored at **12:00 local** on that date | Noon keeps the calendar date stable across time-zone travel of up to ±11 h. Taskwarrior-native `due` keeps the CLI useful |
-| Repeat | TaskChampion **iterative tasks** (feature `iterative-tasks`): status `iterative`, `iter` = RRULE, `iter_type` = `fixed` | See below |
+| Repeat | `prio.repeat` = RRULE (no DTSTART); `prio.repeat_count` = position in the series (starts at 1) | Prio creates successors itself; see below |
 | Complete / delete | status `completed` + `end`; status `deleted` | Taskwarrior-native |
 
 **Lists** = list records ∪ distinct `project` values in use (∪ "My Tasks").
 - **Renaming** a list updates the record and every task's `project` in one commit.
 - **Concurrent rename and offline add:** if one device renames a list while another adds a task to it offline, the task can arrive under the old name. The UI then shows an auto-surfaced list with that name. Nothing is lost, and the user can merge or move it. This is an accepted trade-off of name-based membership. A `.` in a list name means hierarchy to Taskwarrior; Prio treats names as opaque.
 
-**Repeating tasks** come from TaskChampion 3.2's built-in iterative tasks, so we don't write our own:
-- Completing one creates the successor immediately.
-- The successor's UUID is derived deterministically (UUIDv5) from the completed instance. Two devices completing the same instance offline produce one successor, not two.
-- `fixed` matches Google's "next date from the scheduled date" behaviour. Google's "ends after N times" maps to RRULE `COUNT`, and "ends on" maps to `UNTIL`.
-- Trade-off: the stock `task` CLI does not show `iterative` tasks yet. That's acceptable; CLI interop is a bonus, not a v1 goal.
+**Repeating tasks** are handled by prio-core, not TaskChampion's `iterative-tasks` feature. On WASM, that feature computes dates in UTC, which would shift timed repeats by an hour across DST on the web. Prio borrows its design:
+- **Completing** a repeating task immediately creates its successor.
+- The successor's uuid is **UUIDv5 of the predecessor's uuid** in a fixed Prio namespace. Two devices completing the same instance offline therefore create the same successor, and sync merges them into one.
+- The successor copies the task's fields, gets the next `due`, and gets `prio.repeat_count + 1`.
+- **Computing the next date** uses the `rrule` crate in the user's time zone with the repeat semantics: next occurrence strictly after the current one's scheduled time.
+- **Series end:** "ends after N times" stops when `repeat_count` reaches N, and "ends on" uses `UNTIL`.
+- Successors are plain `pending` tasks, so the stock `task` CLI sees them.
 
 **Schema versioning:** a single record with status `prio-meta` holds `prio.schema` = integer, so future migrations can be detected.
 
@@ -183,14 +185,14 @@ Each task is a TaskChampion task, a string-to-string map. **Prio reads and write
 ### 7.3 Google Tasks import
 - Import lives in prio-core, so every client and the CLI use the same code.
 - It accepts two sources:
-  - **Takeout `Tasks.json`**, used during development. It has titles, notes, dates (`scheduled_time`), starred with `star_time`, and status/completed. It has **no subtask links, manual order or repeat rules**, so those are flattened, ordered by date, and imported as one-off tasks.
+  - **Takeout `Tasks.json`**, used during development. It has titles, notes, dates (`scheduled_time: [{current, start}]`; a `start` at `00:00:00Z` means all-day), starred with `star_time`, and status/completed. It has **no subtask links, manual order or repeat rules**, so those are flattened, ordered by date, and imported as one-off tasks.
   - **The Google Tasks API**, for the one-time cut-over import. The owner creates an OAuth client once, and the CLI runs the import. It preserves subtasks (`parent`) and order (`position`).
 - Repeat rules are lost from both sources, because Google exposes them nowhere. The owner re-creates repeats by hand.
 - **Idempotent:** each Prio uuid is a UUIDv5 of the Google task id. Re-running an import, or running the API import after Takeout imports, updates tasks in place and never duplicates them.
 
 ### 7.4 Time and lifecycle
 - **Timed tasks** are absolute instants. When travelling, a reminder fires at the same moment, displayed in local time.
-- **All-day** tasks use the local-noon rule above. Timed repeats are advanced by iterative tasks, which handle DST.
+- **All-day** tasks use the local-noon rule above. Timed repeats keep their local wall-clock time across DST (§7).
 - **"Delete all completed"** sets status `deleted`.
 - **Deleted tasks** are purged after 180 days by TaskChampion's `expire_tasks`, run at startup.
 - **Snapshots** are uploaded when the server requests them. This is built into TaskChampion sync. Phones pass `avoid_snapshots = true`; web and CLI pass `false`. That keeps new-device first sync fast.
@@ -243,7 +245,7 @@ The app picks UnifiedPush when a distributor is installed and falls back to FCM 
 
 ## 9. Quality bar and testing
 
-- **prio-core** gets unit tests for every domain rule: ordering, subtask rules, list rename/delete, all-day dates across time zones and DST, repeat mapping to iterative tasks, import mapping, and view-model building.
+- **prio-core** gets unit tests for every domain rule: ordering, subtask rules, list rename/delete, all-day dates across time zones and DST, repeat rules and successor creation, import mapping, and view-model building.
   - **Multi-replica sync tests** run against a real sync server in CI: concurrent edits, offline completion of the same repeating task (exactly one successor), concurrent reorder, and rename plus offline add.
 - **Web:** Playwright end-to-end tests in Chromium, Firefox and WebKit, including sync with the CLI and persistence across reload.
 - **Mobile:** Flutter widget tests, plus an integration test on the Android emulator (CI) and the iOS simulator (macOS CI). This mirrors the spike's iOS job, which passed.
@@ -257,7 +259,7 @@ The app picks UnifiedPush when a distributor is installed and falls back to FCM 
 3. Details stored in `prio.details`, not annotations.
 4. Date-only tasks stored at local noon, with `prio.allday`.
 5. Date-only reminders default to 9:00 and can be turned off. Unverified whether Google notifies for date-only tasks; match Google if the owner knows.
-6. Use TaskChampion's built-in iterative tasks (new in 3.2.0) for repeats.
+6. Prio creates repeat successors itself (deterministic UUIDv5, rrule crate, local time zone) rather than using TaskChampion's iterative tasks, which use UTC on WASM.
 7. Web reminders only while a tab is open.
 8. List names unique, unlike Google (§7.1).
 9. Subtask completion, move and delete cascade; malformed links show at the top level (§7.2).
@@ -276,14 +278,13 @@ The app picks UnifiedPush when a distributor is installed and falls back to FCM 
 - Engine command/event API shape and binding codegen details.
 - CI layout and caching.
 - Exact Caddy and `tailscale serve` config.
-- Verify early that the `iterative-tasks` feature (rrule, timezone lookup) builds and behaves in WASM. If it doesn't, raise it before working around it.
 
 ## 12. Build order
 
 Each phase gets its own implementation plan.
 
 1. **Reset and core:** remove legacy code; set up the Cargo workspace and CI.
-   - **First task:** prove `iterative-tasks` builds and computes correctly in WASM, and that every Google repeat option maps to an RRULE plus `iter_count`: every N days; every N weeks on chosen weekdays; monthly by day-of-month or by "Nth weekday"; yearly; ends on a date; ends after N times.
+   - **Early task:** prove every Google repeat option maps to an RRULE and computes correct next dates, natively and in WASM, including across DST: every N days; every N weeks on chosen weekdays; monthly by day-of-month or by "Nth weekday"; yearly; ends on a date; ends after N times.
    - If any option can't be expressed, stop and raise it.
    - Then build prio-core (domain, engine, view models, Takeout import, export) with the full test suite, and the prio-cli dev tool.
 2. **Web app:** full Google Tasks web parity on the core.
