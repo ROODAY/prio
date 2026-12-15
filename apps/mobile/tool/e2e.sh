@@ -457,11 +457,13 @@ ntfy_start() {
   docker_ run -d --name "$NTFY_NAME" -p "127.0.0.1:$NTFY_PORT:80" \
     -v "$cfg:/etc/ntfy/server.yml:ro" "$NTFY_IMAGE" serve > /dev/null ||
     fail "couldn't start the ntfy server"
+  local health=
   for _ in $(seq 30); do
-    curl -s -m 2 "http://127.0.0.1:$NTFY_PORT/v1/health" | grep -q '"healthy":true' && break
+    health="$(curl -s -m 2 "http://127.0.0.1:$NTFY_PORT/v1/health")" || health=
+    [[ "$health" == *'"healthy":true'* ]] && break
     sleep 1
   done
-  curl -s -m 2 "http://127.0.0.1:$NTFY_PORT/v1/health" | grep -q '"healthy":true' ||
+  [[ "$health" == *'"healthy":true'* ]] ||
     { docker_ logs "$NTFY_NAME" >&2 || true; fail "the ntfy server never became healthy"; }
   adb_ reverse "tcp:$NTFY_PORT" "tcp:$NTFY_PORT" > /dev/null
 }
@@ -505,10 +507,18 @@ ntfy_phone() {
     "<map><string name=\"DefaultBaseURL\">$url</string></map>" |
     adb_ shell "su 0 sh -c 'set -e; cd $data; mkdir -p shared_prefs; cat > shared_prefs/MainPreferences.xml; \
       chown -R \$(stat -c %u:%g .) shared_prefs; chmod 771 shared_prefs; chmod 660 shared_prefs/MainPreferences.xml; \
-      restorecon -R shared_prefs'" || fail "couldn't write the ntfy app's preferences"
+      restorecon -R shared_prefs 2> /dev/null'" > /dev/null || fail "couldn't write the ntfy app's preferences"
   adb_ shell am start -W -n "$NTFY_PKG/.ui.MainActivity" > /dev/null
-  adb_ shell "su 0 cat $data/shared_prefs/MainPreferences.xml" | grep -qF "$url" ||
-    fail "the ntfy app did not keep its default server"
+  # The app rewrites the file as it starts, so wait for it. Read whole before
+  # the check: under pipefail, a `grep -q` that stops reading early fails the
+  # command before it.
+  local prefs= kept=
+  for _ in $(seq 10); do
+    prefs="$(adb_ shell "su 0 cat $data/shared_prefs/MainPreferences.xml")" || prefs=
+    [[ "$prefs" == *"$url"* ]] && { kept=1; break; }
+    sleep 1
+  done
+  [ -n "$kept" ] || { echo "the ntfy app's preferences: $prefs" >&2; fail "the ntfy app did not keep its default server"; }
   adb_ shell input keyevent HOME
 }
 
