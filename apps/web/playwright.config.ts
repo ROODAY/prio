@@ -21,7 +21,9 @@ export default defineConfig({
     // CI builds the app once for all its runners (VELVET_E2E_PREBUILT=1: serve the dist/ that is there).
     command:
       (worker > 0 || process.env.VELVET_E2E_PREBUILT === "1" ? "" : "npm run build && ") +
-      `npm run preview -- --port ${new URL(appUrlOf(worker)).port} --strictPort`,
+      `npm run preview -- --port ${new URL(appUrlOf(worker)).port} --strictPort` +
+      // Vite refuses a second preview of one project, in case it's a mistake. Here it isn't.
+      (worker > 0 ? " --bypass-lock" : ""),
     // The e2e build only: it makes the worker honour the test-only `testNow` request.
     env: { VITE_E2E: "1", VELVET_SYNC_PORT: syncPortOf(worker) },
     url: appUrlOf(worker),
