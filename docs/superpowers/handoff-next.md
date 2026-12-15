@@ -115,7 +115,7 @@ Confirm the order with the owner before starting.
   - The release process is in `apps/mobile/README.md` → "Each release" and the root README → Deployment:
     1. Bump `pubspec.yaml`. The number after `+` must increase.
     2. Merge.
-    3. Push a signed `vX.Y.Z` tag to `public`. The `android-release` job then builds the APKs from the signing secrets in the repo.
+    3. Push a signed `vX.Y.Z` tag to `origin`. The `android-release` job then builds the APKs from the signing secrets in the repo.
 - **The owner's deployment** runs on the owner's server, behind Traefik, and is tailnet-only.
   - **Sync server:** `https://prio.ts.rooday.com/sync`, moved there from `prio.rooday.com` this session with its data intact. `prio.rooday.com` is reserved for the public website. That site is a separate private repo, which another agent is building from its own handoff. It isn't this agent's job.
   - **Web app:** `https://prio.ts.rooday.com`.
@@ -148,7 +148,7 @@ Confirm the order with the owner before starting.
   - `Medium_Phone_API_36.0` (AVD folder `Medium_Phone.avd`) for everyday work. It has 4 GB RAM since 2026-12-10; the old config is backed up next to it as `config.ini.bak-2026-12-10`.
   - `prio-ci-34` (API 34, google_apis, x86_64, pixel_6, 2 GB, 2 cores, swiftshader) matches CI exactly. Use it to reproduce CI-only emulator failures, cold-booted with `-wipe-data`. It's how this session's hang was found.
 - **Local wasm build:** LLVM is installed (winget). In Git Bash: `export PATH="/c/Program Files/LLVM/bin:$PATH" CC_wasm32_unknown_unknown=clang AR_wasm32_unknown_unknown=llvm-ar`, then `npm run wasm` in `apps/web`.
-- **Checkout:** the owner's main checkout is `C:\Users\<you>\Code\Prio-Client`, on `main` tracking `public` (since 2026-12-10; the `prio-main` worktree is gone). Do branch work in a worktree per branch under `C:\Users\<you>\Code\worktrees\`, made from it, and remove it once merged.
+- **Checkout:** the owner's main checkout is `C:\Users\<you>\Code\Prio-Client`, on `main` tracking `origin` (the `public` remote is gone since the repo became ROODAY/velvet on 2026-12-15). Do branch work in a worktree per branch under `C:\Users\<you>\Code\worktrees\`, made from it, and remove it once merged.
 - **Keystore:** `C:\Users\<you>\.prio\release.jks`. The signing config is the worktree's git-ignored `apps/mobile/android/key.properties`. If it's missing, ask the owner.
 
 ## Plan 6: the cleanup after 0.4.0 (release 0.5.0)
@@ -477,7 +477,7 @@ Minor items from plan 3's reviews, left for later (details in `.superpowers/sdd/
 
 Same as `handoff-phase4.md` → "Standing rules", plus:
 - **Keep `Prio-Client` on `main` and clean;** the owner uses it. `git pull` there is fine. Do branch work in worktrees under `C:\Users\<you>\Code\worktrees\`. Never use Agent `isolation: "worktree"` (it nests inside Prio-Client).
-- **Push only to `origin`** (github.com/ROODAY/prio; `public` is an alias for it), never to `archive` (the archived Prio-App/prio).
+- **Push only to `origin`** (github.com/ROODAY/velvet, formerly ROODAY/prio; old URLs redirect), never to `archive` (the archived Prio-App/prio). PRs are squash-merged, and `ci-ok` is a required check on `main`.
 - **Commits are signed.** Don't push unsigned commits.
 - **New dependencies need the owner's OK.**
 - **Never handle the sync key.**
