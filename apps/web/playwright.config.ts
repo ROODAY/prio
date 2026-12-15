@@ -13,6 +13,10 @@ export default defineConfig({
   fullyParallel: true,
   workers,
   retries: process.env.CI ? 1 : 0,
+  // Signing in and syncing derive an encryption key, which is seconds of CPU on a busy CI runner. A wait ends as soon as
+  // it is met, so these only bound a failure.
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   reporter: [["list"], ["html", { open: "never" }]],
   // The fixtures set each worker's baseURL (e2e/ports.ts).
   use: { trace: "retain-on-failure" },
