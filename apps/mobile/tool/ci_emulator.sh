@@ -12,23 +12,23 @@ set -euo pipefail
 # <scenario of tool/e2e.sh, or integration> <usual seconds in CI> <timeout in seconds>
 # To add a scenario, add a line; the seconds only balance the shards (- when not known yet).
 SCENARIOS='
-instant_sync                     370  900
-create_join_local_modes          330  900
-integration                      230 1500
-reminders                        190  900
-signin_codes_and_signout         130  900
-rotation_with_cli                100  600
-server_upload_and_switch          90  420
-worker_unreachable                70  600
-both_directions_with_cli          65  420
-offline_then_online               65  480
-smoke                             65  600
-persists_across_force_stop        60  600
-completed_repeating_one_successor 60  420
-worker_syncs                      60  600
-worker_foreground                 40  600
-action_complete                   40  600
-tz_change_replans                 35  420
+create_join_local_modes            235  900
+reminders                          170  900
+integration                        165 1500
+instant_sync                       100  900
+signin_codes_and_signout           100  900
+persists_across_force_stop          80  600
+offline_then_online                 60  480
+rotation_with_cli                   55  600
+server_upload_and_switch            50  420
+worker_unreachable                  50  600
+tz_change_replans                   50  420
+worker_foreground                   45  600
+both_directions_with_cli            40  420
+worker_syncs                        40  600
+action_complete                     40  600
+smoke                               35  600
+completed_repeating_one_successor   35  420
 '
 
 # "<shard> <scenario> <seconds> <timeout>" for each: the longest first, each to the shard with the least to do.
