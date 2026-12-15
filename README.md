@@ -6,7 +6,7 @@
 
 **Your tasks. Your server.**
 
-Taskwarrior's engine in a simple app for your phone and browser.<br>
+A simple to-do app for your phone and browser that works with Taskwarrior.<br>
 End-to-end encrypted sync. Self-hosted in minutes. Open source.
 
 [![CI](https://github.com/ROODAY/velvet/actions/workflows/ci.yml/badge.svg)](https://github.com/ROODAY/velvet/actions/workflows/ci.yml)
@@ -30,11 +30,9 @@ End-to-end encrypted sync. Self-hosted in minutes. Open source.
 
 ## Why Velvet
 
-[Taskwarrior](https://taskwarrior.org) is a powerful way to manage tasks, but it lives in a terminal, and I'm not in one all day. I ended up using Google Tasks instead, because it was on my phone and in every browser.
+[Taskwarrior](https://taskwarrior.org) is powerful, but it lives in a terminal. Apps like Google Tasks are on every device, but your data sits on someone else's server. Velvet gives you a simple app for phone and browser, with encrypted sync you can host yourself, that works with Taskwarrior.
 
-Velvet is my way to have both: an app that's as easy to pick up as Google Tasks, on the same storage and sync engine as Taskwarrior. Use Velvet on your phone and in the browser, and Taskwarrior itself at your desk, all on the same tasks. If you've never used Taskwarrior, you don't need to: Velvet is a complete to-do app without it.
-
-- **Works with Taskwarrior.** Connect Taskwarrior 3.6 or later [as one more device](docs/self-hosting.md#taskwarrior), and changes sync both ways. Velvet doesn't show priorities, tags or dependencies yet, but it keeps them, so you can still use them in Taskwarrior.
+- **Works with Taskwarrior.** Connect Taskwarrior 3.6 or later [as one more device](docs/self-hosting.md#taskwarrior), and changes sync both ways. Both are built on the same engine, [TaskChampion](https://github.com/GothenburgBitFactory/taskchampion). You don't need Taskwarrior to use Velvet.
 - **End-to-end encrypted sync.** Your devices encrypt every change with your encryption key before it leaves them. The server only stores ciphertext.
 - **Self-hosted, with accounts.** One Docker Compose file runs the web app and velvet-server behind automatic HTTPS. You sign in with an email and password, and your encryption key stays on your devices. Set up a phone or the CLI with a code or QR code from a signed-in device.
 - **Android, web and command line**, all built on the same Rust core.
@@ -108,6 +106,13 @@ Android --+                           +-- /sync/* --> velvet-server
 browser --+-- HTTPS --> your domain --+
 CLI ------+                           +-- /*      --> velvet-web (the web app)
 ```
+
+## Roadmap
+
+Not all of Taskwarrior's features are in Velvet's apps yet. Velvet keeps that data intact, so you can still use it from Taskwarrior.
+
+- **Next:** search, quick add, Today and Upcoming views, priorities and tags
+- **Later:** dependencies, annotations, filters and urgency, an iOS app
 
 ## Contributing
 
