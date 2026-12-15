@@ -749,7 +749,8 @@ jobs:
       # The documented AVD snapshot cache of android-emulator-runner: the
       # first run on a cache miss creates and boots the AVD once and saves its
       # snapshot, so later runs boot from it quickly.
-      # (About 3 GB: saved on main only, read by pull requests.)
+      # (About 3 GB: saved on main only, read by pull requests. A pull request
+      # that misses the cache boots the emulator without a snapshot.)
       - name: Restore the AVD and its snapshot
         id: avd-cache
         uses: actions/cache/restore@v4
@@ -758,8 +759,13 @@ jobs:
             ~/.android/avd/*
             ~/.android/adb*
           key: avd-34-x86_64-google_atd-pixel_6-2c4g
-      - name: Create the AVD snapshot (cache miss only)
-        if: steps.avd-cache.outputs.cache-hit != 'true'
+      # The emulator can hang when it is shut down right after booting, so this
+      # has a time limit, and the tests then start from a new AVD.
+      - name: Create the AVD snapshot (main only, on a cache miss)
+        id: avd-create
+        if: github.ref == 'refs/heads/main' && steps.avd-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 8
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -773,13 +779,18 @@ jobs:
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
       - name: Save the AVD and its snapshot (main only)
-        if: github.ref == 'refs/heads/main' && steps.avd-cache.outputs.cache-hit != 'true'
+        if: steps.avd-create.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
           key: avd-34-x86_64-google_atd-pixel_6-2c4g
+      - name: Clear a failed AVD
+        if: steps.avd-create.outcome == 'failure'
+        run: |
+          pkill -9 -f qemu-system || true
+          rm -rf ~/.android/avd/*
       # The scenarios and timeouts are in tool/ci_emulator.sh
       # (the runner executes every script line as its own `sh -c`). The marker
       # proves the emulator booted and the script started: only a run without
