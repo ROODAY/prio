@@ -6,8 +6,8 @@
 
 **Your tasks. Your server.**
 
-A simple, fast to-do app with end-to-end encrypted sync.<br>
-Android, web and command line. Self-hosted in minutes. Open source.
+Taskwarrior's engine in a simple app for your phone and browser.<br>
+End-to-end encrypted sync. Self-hosted in minutes. Open source.
 
 [![CI](https://github.com/ROODAY/velvet/actions/workflows/ci.yml/badge.svg)](https://github.com/ROODAY/velvet/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/ROODAY/velvet?label=release)](https://github.com/ROODAY/velvet/releases/latest)
@@ -30,10 +30,15 @@ Android, web and command line. Self-hosted in minutes. Open source.
 
 ## Why Velvet
 
+[Taskwarrior](https://taskwarrior.org) is a powerful way to manage tasks, but it lives in a terminal, and I'm not in one all day. I ended up using Google Tasks instead, because it was on my phone and in every browser.
+
+Velvet is my way to have both: an app that's as easy to pick up as Google Tasks, on the same storage and sync engine as Taskwarrior. Use Velvet on your phone and in the browser, and Taskwarrior itself at your desk, all on the same tasks. If you've never used Taskwarrior, you don't need to: Velvet is a complete to-do app without it.
+
+- **Works with Taskwarrior.** Connect Taskwarrior 3.6 or later [as one more device](docs/self-hosting.md#taskwarrior), and changes sync both ways. Velvet doesn't show priorities, tags or dependencies yet, but it keeps them, so you can still use them in Taskwarrior.
 - **End-to-end encrypted sync.** Your devices encrypt every change with your encryption key before it leaves them. The server only stores ciphertext.
 - **Self-hosted, with accounts.** One Docker Compose file runs the web app and velvet-server behind automatic HTTPS. You sign in with an email and password, and your encryption key stays on your devices. Set up a phone or the CLI with a code or QR code from a signed-in device.
 - **Android, web and command line**, all built on the same Rust core.
-- **Works offline.** Every device keeps its own copy of your tasks and syncs when it's back online.
+- **Local first.** Every device keeps its own copy of your tasks, works offline, and syncs when it's back online.
 - **Everything a to-do app needs:** dates and times with reminders, repeats, subtasks, stars, deadlines, multiple lists, and light and dark themes.
 
 ## Coming from Google Tasks?
@@ -109,6 +114,8 @@ CLI ------+                           +-- /*      --> velvet-web (the web app)
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the layout, how to build and test each app, and the release process.
 
 ## License
+
+Velvet is an independent project. It isn't affiliated with or endorsed by the Taskwarrior project or Google.
 
 Velvet is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).<br>
 Contributions require agreeing to the [Contributor License Agreement](CLA.md).
