@@ -34,6 +34,7 @@ pub(super) enum Step {
         maybe_sent: bool,
         /// The list records it created for lists without tasks.
         empty_lists: Vec<Uuid>,
+        /// The deleted tasks it brought back.
         revived: Vec<Revived>,
     },
     /// Only enough to find it in the log: an import can hold thousands of
@@ -241,17 +242,20 @@ impl<S: Storage> Store<S> {
             }
             None => false,
         };
-        if undone {
-            self.refresh().await?;
+        if undone && let Err(e) = self.refresh().await {
+            // The caller sees a failure: trying again must not revert an
+            // older command.
+            self.history.forget();
+            return Err(e);
         }
         Ok(undone)
     }
 
     /// Reverts `step`. Returns `false`, with nothing written, if it can't.
     async fn revert(&mut self, step: Step) -> Result<bool> {
-        let logged = self.replica.get_undo_operations().await?;
         match step {
             Step::Import { first, count } => {
+                let logged = self.replica.get_undo_operations().await?;
                 if logged.len() != count || first_change(&logged) != first.as_ref() {
                     return Ok(false);
                 }
@@ -259,15 +263,18 @@ impl<S: Storage> Store<S> {
             }
             Step::Command {
                 ops,
-                maybe_sent: false,
-                ..
-            } if ops == logged => self.remove_from_log(logged).await,
-            Step::Command {
-                ops,
+                maybe_sent,
                 empty_lists,
                 revived,
-                ..
-            } => self.write_reverse(&ops, &empty_lists, &revived).await,
+            } => {
+                if !maybe_sent {
+                    let logged = self.replica.get_undo_operations().await?;
+                    if ops == logged {
+                        return self.remove_from_log(logged).await;
+                    }
+                }
+                self.write_reverse(&ops, &empty_lists, &revived).await
+            }
         }
     }
 
@@ -295,6 +302,9 @@ impl<S: Storage> Store<S> {
         let Some(changes) = changes(step) else {
             return Ok(false);
         };
+        // A sync may have stored changes and stopped before the index had them.
+        self.refresh().await?;
+        self.ensure_writable()?;
         let mut stored = self.load_changed(&changes).await?;
         if !self.unchanged_since(&changes, empty_lists, revived, &stored) {
             return Ok(false);
@@ -399,6 +409,7 @@ impl<S: Storage> Store<S> {
 mod tests {
     use super::super::STAMP_ONE_BY_ONE;
     use super::super::tests::{FakeServer, Shared};
+    use crate::error::VelvetError;
     use crate::keys::*;
     use crate::model::*;
     use crate::store::Store;
@@ -960,6 +971,49 @@ mod tests {
         for id in [id, child] {
             assert_eq!(s.index().task(id).unwrap().status, TaskStatus::Open);
         }
+    }
+
+    /// A sync that was abandoned, or whose refresh failed, leaves changes that
+    /// the index doesn't show.
+    #[tokio::test]
+    async fn undo_sees_changes_the_index_missed() {
+        async fn store_only(s: &mut Mem, uuid: Uuid, fields: &[(&str, &str)]) {
+            let mut ops = Operations::new();
+            let mut data = match s.load_data(uuid).await.unwrap() {
+                Some(data) => data,
+                None => TaskData::create(uuid, &mut ops),
+            };
+            for (k, v) in fields {
+                data.update(*k, Some(v.to_string()), &mut ops);
+            }
+            s.replica.commit_operations(ops).await.unwrap();
+        }
+
+        let mut s = mem_store(TZ).await;
+        let id = s.add_task(new("a")).await.unwrap();
+        Remote::new().sync(&mut s).await;
+        let parent = id.to_string();
+        let child = [(STATUS, "pending"), (PARENT, parent.as_str())];
+        store_only(&mut s, Uuid::new_v4(), &child).await;
+        assert!(!s.undo().await.unwrap());
+        assert_eq!(s.index().task(id).unwrap().status, TaskStatus::Open);
+
+        let mut s = mem_store(TZ).await;
+        s.create_list("Work").await.unwrap();
+        Remote::new().sync(&mut s).await;
+        let task = [(STATUS, "pending"), (PROJECT, "Work")];
+        store_only(&mut s, Uuid::new_v4(), &task).await;
+        assert!(!s.undo().await.unwrap());
+        assert!(list(&s, "Work").is_some());
+
+        // Data from a newer Velvet.
+        let mut s = mem_store(TZ).await;
+        s.add_task(new("a")).await.unwrap();
+        Remote::new().sync(&mut s).await;
+        store_only(&mut s, META_UUID, &[(SCHEMA, "4")]).await;
+        let before = props(&mut s).await;
+        assert_eq!(s.undo().await.unwrap_err(), VelvetError::UpdateRequired);
+        assert_eq!(props(&mut s).await, before);
     }
 
     #[tokio::test]
