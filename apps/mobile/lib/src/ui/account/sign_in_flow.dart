@@ -24,6 +24,7 @@ import '../onboarding/mismatch_choices.dart'
         rejoinHelp,
         rejoinLabel;
 import '../common/inline_error.dart';
+import '../common/undo_snackbar.dart';
 import '../scope.dart';
 import '../settings/export.dart';
 import '../common/copy_secret.dart';
@@ -264,9 +265,8 @@ class _SignInFlowState extends State<SignInFlow> {
         _active = false;
         final report = changesReport(applied, leftOut);
         if (report != null) {
-          ScaffoldMessenger.maybeOf(
-            context,
-          )?.showSnackBar(SnackBar(content: Text(report)));
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          if (messenger != null) showNote(messenger, report);
         }
         widget.onDone(applied);
       case UnconfirmedStep():
