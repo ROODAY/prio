@@ -43,6 +43,9 @@ pub(super) enum Step {
         first: Option<Operation>,
         count: usize,
     },
+    /// A command that changed nothing, though the apps offer Undo after it:
+    /// that Undo must not revert the command before. It isn't in the log.
+    Nothing,
 }
 
 /// A deleted task the step brought back (the next one of a repeat). `ops` hold
@@ -131,7 +134,7 @@ fn changes(ops: &Operations) -> Option<BTreeMap<Uuid, Change<'_>>> {
     Some(changes)
 }
 
-fn first_change(ops: &Operations) -> Option<&Operation> {
+pub(super) fn first_change(ops: &Operations) -> Option<&Operation> {
     ops.iter().find(|o| !o.is_undo_point())
 }
 
@@ -221,12 +224,17 @@ impl<S: Storage> Store<S> {
     /// After a restart, only commands that haven't synced are left to undo.
     ///
     /// Returns `false` when nothing was reverted: there is nothing to undo, or
-    /// something the command wrote has changed since. The latter also forgets
-    /// every earlier command, so that trying again doesn't revert an older one.
+    /// the command changed nothing, or something it wrote has changed since.
+    /// The last also forgets every earlier command, so that trying again
+    /// doesn't revert an older one.
     pub async fn undo(&mut self) -> Result<bool> {
         self.ensure_writable()?;
         // It stays in the history until it is reverted, in case that fails.
         let undone = match self.history.steps.back().cloned() {
+            Some(Step::Nothing) => {
+                self.history.steps.pop_back();
+                false
+            }
             Some(step) => {
                 let undone = self.revert(step).await?;
                 if undone {
@@ -254,6 +262,7 @@ impl<S: Storage> Store<S> {
     /// Reverts `step`. Returns `false`, with nothing written, if it can't.
     async fn revert(&mut self, step: Step) -> Result<bool> {
         match step {
+            Step::Nothing => Ok(false),
             Step::Import { first, count } => {
                 let logged = self.replica.get_undo_operations().await?;
                 if logged.len() != count || first_change(&logged) != first.as_ref() {
@@ -340,6 +349,10 @@ impl<S: Storage> Store<S> {
             }
         }
         self.stamp_modified(&mut ops).await?;
+        // After a restart `undo` goes by the log, back to its last undo point.
+        // Without one here it would take out this reverse together with the
+        // command before it, and so bring back what was undone.
+        ops.push(Operation::UndoPoint);
         self.replica.commit_operations(ops).await?;
         // The newest command in the log is now one that was undone.
         self.history.from_log = false;
@@ -1134,6 +1147,67 @@ mod tests {
         }
     }
 
+    /// The apps offer Undo after these even when they changed nothing (another
+    /// device was first), and it must not reach the command before.
+    #[tokio::test]
+    async fn undoing_a_command_that_did_nothing_keeps_the_earlier_ones() {
+        for command in ["complete", "uncomplete", "delete completed", "move"] {
+            let mut s = mem_store(TZ).await;
+            let mut remote = Remote::new();
+            let work = s.create_list("Work").await.unwrap();
+            let task = NewTask {
+                list: work.clone(),
+                ..new("t")
+            };
+            let id = s.add_task(task).await.unwrap();
+            let old = plain_task(&mut s, "0").await;
+            s.update_task(old, titled("1")).await.unwrap();
+            if command == "complete" {
+                set(&mut s, id.0, &[(STATUS, Some("completed"))]).await;
+            }
+            remote.sync(&mut s).await;
+            let before = props(&mut s).await;
+
+            // One that fails adds nothing to undo.
+            let gone = TaskId(Uuid::new_v4());
+            assert!(s.complete(gone).await.is_err());
+            assert!(s.uncomplete(gone).await.is_err());
+            assert!(s.delete_completed(&named("None")).await.is_err());
+            let nowhere = to(work.clone(), None, Some(gone));
+            assert!(s.move_task(id, nowhere).await.is_err());
+
+            match command {
+                "complete" => assert_eq!(s.complete(id).await.unwrap(), None),
+                "uncomplete" => s.uncomplete(id).await.unwrap(),
+                "delete completed" => assert_eq!(s.delete_completed(&work).await.unwrap(), 0),
+                _ => s.move_task(id, to(work, None, None)).await.unwrap(),
+            }
+            assert!(!s.undo().await.unwrap(), "{command}");
+            assert_eq!(props(&mut s).await, before, "{command}");
+            assert!(s.unsynced_operations().await.unwrap().is_empty());
+            assert!(s.undo().await.unwrap(), "{command}");
+            assert_eq!(s.index().task(old).unwrap().title, "0", "{command}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_command_that_did_nothing_counts_toward_the_twenty() {
+        let mut s = mem_store(TZ).await;
+        let open = plain_task(&mut s, "open").await;
+        let id = plain_task(&mut s, "0").await;
+        for i in 1..=20 {
+            s.update_task(id, titled(&i.to_string())).await.unwrap();
+        }
+        s.uncomplete(open).await.unwrap();
+        assert!(!s.undo().await.unwrap());
+        for i in (1..=19).rev() {
+            assert!(s.undo().await.unwrap(), "{i}");
+            assert_eq!(s.index().task(id).unwrap().title, i.to_string());
+        }
+        assert!(!s.undo().await.unwrap());
+        assert_eq!(s.index().task(id).unwrap().title, "1");
+    }
+
     const GOOGLE: &str = r#"{"kind":"tasks#taskLists","items":[{"kind":"tasks#tasks","id":"l1",
         "title":"My Tasks","items":[{"id":"g1","title":"imported","status":"needsAction"}]}]}"#;
     const TASKWARRIOR: &str = r#"[{"uuid":"00000000-0000-0000-0000-000000000005",
@@ -1234,5 +1308,95 @@ mod tests {
         }
         assert_eq!(s.unsynced_operations().await.unwrap(), before);
         assert!(!s.undo().await.unwrap());
+    }
+
+    /// Undone by its reverse, a command stays in the log until it syncs. A
+    /// restart must not undo the two together.
+    #[tokio::test]
+    #[cfg(feature = "native")]
+    async fn a_restart_keeps_what_was_undone() {
+        use taskchampion::SqliteStorage;
+        use taskchampion::storage::AccessMode;
+        for arrives in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let open = || SqliteStorage::new(tmp.path(), AccessMode::ReadWrite, true);
+            let mut s = Store::open(open().await.unwrap(), TZ).await.unwrap();
+            let mut remote = Remote::new();
+            let a = plain_task(&mut s, "a0").await;
+            let x = plain_task(&mut s, "x0").await;
+            let before = props(&mut s).await;
+            s.update_task(a, titled("a1")).await.unwrap();
+            remote.sync(&mut s).await;
+            s.update_task(x, titled("x1")).await.unwrap();
+            remote.shared.borrow_mut().fail_add = !arrives;
+            remote.shared.borrow_mut().lose_answer = arrives;
+            assert!(s.sync_with(&mut remote.server, false).await.is_err());
+            remote.shared.borrow_mut().fail_add = false;
+            remote.shared.borrow_mut().lose_answer = false;
+            assert!(s.undo().await.unwrap());
+            assert!(s.undo().await.unwrap());
+            assert_eq!(props(&mut s).await, before);
+            drop(s);
+
+            let mut s = Store::open(open().await.unwrap(), TZ).await.unwrap();
+            for _ in 0..2 {
+                assert!(!s.undo().await.unwrap(), "arrives: {arrives}");
+                assert_eq!(props(&mut s).await, before, "arrives: {arrives}");
+            }
+            remote.sync(&mut s).await;
+            assert_eq!(props(&mut s).await, before, "arrives: {arrives}");
+            assert_eq!(remote.pulled().await, before, "arrives: {arrives}");
+            // Nothing is left to send.
+            let out = s.sync_with(&mut remote.server, false).await.unwrap();
+            assert!(!out.sent && !out.changed);
+        }
+    }
+
+    /// With no steps left but one that did nothing, the log comes next.
+    #[tokio::test]
+    #[cfg(feature = "native")]
+    async fn a_command_that_did_nothing_keeps_the_log() {
+        use taskchampion::SqliteStorage;
+        use taskchampion::storage::AccessMode;
+        let tmp = tempfile::tempdir().unwrap();
+        let open = || SqliteStorage::new(tmp.path(), AccessMode::ReadWrite, true);
+        let mut s = Store::open(open().await.unwrap(), TZ).await.unwrap();
+        let id = plain_task(&mut s, "0").await;
+        s.update_task(id, titled("1")).await.unwrap();
+        drop(s);
+
+        let mut s = Store::open(open().await.unwrap(), TZ).await.unwrap();
+        s.uncomplete(id).await.unwrap();
+        assert!(!s.undo().await.unwrap());
+        assert_eq!(s.index().task(id).unwrap().title, "1");
+        assert!(s.undo().await.unwrap());
+        assert_eq!(s.index().task(id).unwrap().title, "0");
+    }
+
+    /// The same with only the upload that lost its answer to undo.
+    #[tokio::test]
+    #[cfg(feature = "native")]
+    async fn a_restart_keeps_an_undo_after_a_lost_answer() {
+        use taskchampion::SqliteStorage;
+        use taskchampion::storage::AccessMode;
+        let tmp = tempfile::tempdir().unwrap();
+        let open = || SqliteStorage::new(tmp.path(), AccessMode::ReadWrite, true);
+        let mut s = Store::open(open().await.unwrap(), TZ).await.unwrap();
+        let mut remote = Remote::new();
+        let x = plain_task(&mut s, "x0").await;
+        remote.sync(&mut s).await;
+        let before = props(&mut s).await;
+        s.update_task(x, titled("x1")).await.unwrap();
+        remote.shared.borrow_mut().lose_answer = true;
+        assert!(s.sync_with(&mut remote.server, false).await.is_err());
+        remote.shared.borrow_mut().lose_answer = false;
+        assert!(s.undo().await.unwrap());
+        drop(s);
+
+        let mut s = Store::open(open().await.unwrap(), TZ).await.unwrap();
+        assert!(!s.undo().await.unwrap());
+        remote.sync(&mut s).await;
+        assert_eq!(props(&mut s).await, before);
+        assert_eq!(remote.pulled().await, before);
     }
 }

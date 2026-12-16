@@ -254,6 +254,18 @@ impl<S: Storage> Store<S> {
         self.commit_step(ops, false).await
     }
 
+    /// [`Store::commit`] for a command after which the apps offer Undo even
+    /// when it changed nothing: it uses up an undo step then too, so that Undo
+    /// doesn't revert the command before it.
+    pub(crate) async fn commit_or_nothing(&mut self, ops: Operations) -> Result<()> {
+        let nothing = undo::first_change(&ops).is_none();
+        self.commit(ops).await?;
+        if nothing {
+            self.history.add(undo::Step::Nothing);
+        }
+        Ok(())
+    }
+
     /// [`Store::commit`] for an import, which `undo` reverts only until it
     /// syncs.
     pub(crate) async fn commit_import(&mut self, ops: Operations) -> Result<()> {
