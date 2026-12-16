@@ -24,6 +24,9 @@ Future<CommandOutputDto?> runCommand(
   dismissUndoSnackbar();
   try {
     final out = await scope.engine.exec(cmd);
+    // One sent earlier may have answered, and offered its Undo, only while
+    // this one waited.
+    dismissUndoSnackbar();
     scope.sync.onLocalEdit();
     scope.views.refresh();
     return out;

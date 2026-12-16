@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
@@ -1172,6 +1173,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Undo'), findsNothing);
     expect(engine.commands, hasLength(2));
+  });
+
+  testWidgets('a_late_answer_does_not_leave_undo_for_the_next_command', (
+    tester,
+  ) async {
+    final engine = _setup();
+    await pumpVelvet(tester, engine);
+    // Both wait, as behind a sync; the engine answers them in order.
+    final complete = engine.execGate = Completer<void>();
+    await tester.tap(find.byIcon(Icons.radio_button_unchecked).first);
+    await tester.pump();
+    final star = engine.execGate = Completer<void>();
+    await tester.tap(find.byTooltip('Not starred').last);
+    await tester.pump();
+    expect(engine.commands, [
+      const CommandDto.complete(id: 'a'),
+      isA<CommandDto_UpdateTask>(),
+    ]);
+    complete.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Undo'), findsOneWidget);
+    star.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Undo'), findsNothing);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('undo_false_shows_couldnt_undo', (tester) async {
