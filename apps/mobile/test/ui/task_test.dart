@@ -537,14 +537,17 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('snackbar_goes_after_four_seconds', (tester) async {
+  testWidgets('snackbar_goes_after_five_seconds', (tester) async {
     await pumpVelvet(tester, _setup());
     await tester.tap(find.byIcon(Icons.radio_button_unchecked).first);
     await tester.pump();
     await tester.pump();
     expect(find.text('Task completed'), findsOneWidget);
+    // Let it slide in first: the five seconds count from there.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 4200));
+    expect(find.text('Task completed'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('Task completed'), findsNothing);
   });
@@ -1131,7 +1134,7 @@ void main() {
     expect(u.patch.deadline, const PatchDate.set_('2026-12-05'));
   });
 
-  testWidgets('sync_waits_while_undo_snackbar_visible', (tester) async {
+  testWidgets('sync_runs_while_undo_snackbar_visible', (tester) async {
     final engine = _setup();
     const account = AccountRecord(
       email: 'me@example.com',
@@ -1148,17 +1151,14 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Task completed'), findsOneWidget);
-    // Past the 2 s edit debounce, snackbar still up: no sync yet.
+    // Past the 2 s edit debounce, snackbar still up: the sync has run.
     await tester.pump(const Duration(seconds: 3));
     expect(find.text('Task completed'), findsOneWidget);
-    expect(engine.callsTo('syncSession'), isEmpty);
-    // It closes by timeout: the held sync runs once.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(find.text('Task completed'), findsNothing);
     expect(engine.callsTo('syncSession'), hasLength(1));
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(engine.commands.last, const CommandDto.undo());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('new_command_dismisses_undo_snackbar', (tester) async {

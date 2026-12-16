@@ -35,9 +35,12 @@ Future<CommandOutputDto?> runCommand(
   return null;
 }
 
-/// Sends `Undo`. The core only undoes what has not been synced; when it
-/// reports nothing was undone, say so.
-Future<void> undoLast(VelvetScope scope, ScaffoldMessengerState messenger) async {
+/// Sends `Undo`. It works after a sync too, and is refused when the change
+/// was changed elsewhere since. Quiet on success; says so otherwise.
+Future<void> undoLast(
+  VelvetScope scope,
+  ScaffoldMessengerState messenger,
+) async {
   final out = await runCommand(
     scope,
     const CommandDto.undo(),
