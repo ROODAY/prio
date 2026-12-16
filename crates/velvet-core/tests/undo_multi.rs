@@ -216,6 +216,18 @@ async fn an_undo_reaches_the_other_device() {
         // Only an added task leaves a record behind, marked deleted.
         if command != "add task" {
             assert_eq!(b.records().await, records_before, "{command}");
+        } else {
+            let now = b.records().await;
+            let extra: Vec<_> = now
+                .iter()
+                .filter(|(uuid, _)| !records_before.contains_key(*uuid))
+                .collect();
+            assert_eq!(extra.len(), 1, "{extra:?}");
+            assert_eq!(extra[0].1["status"], "deleted");
+            let same = now
+                .iter()
+                .all(|(u, r)| records_before.get(u).is_none_or(|b| b == r));
+            assert!(same, "other records changed");
         }
     }
 }
@@ -243,7 +255,13 @@ async fn an_edit_elsewhere_to_the_same_field_wins() {
         Some(When::AllDay(NaiveDate::from_ymd_opt(2099, 5, 4).unwrap()))
     );
 
+    let (records, ops) = (
+        a.records().await,
+        a.store.unsynced_operations().await.unwrap(),
+    );
     assert!(!a.store.undo().await.unwrap());
+    assert_eq!(a.records().await, records, "a refused undo wrote");
+    assert_eq!(a.store.unsynced_operations().await.unwrap(), ops);
     settle(&mut a, &mut b).await;
     assert_eq!(a.when(id), monday);
     assert_eq!(b.when(id), monday);
@@ -305,7 +323,13 @@ async fn a_repeat_completed_twice_elsewhere_refuses() {
     assert_ne!(third, second);
     settle(&mut a, &mut b).await;
 
+    let (records, ops) = (
+        a.records().await,
+        a.store.unsynced_operations().await.unwrap(),
+    );
     assert!(!a.store.undo().await.unwrap());
+    assert_eq!(a.records().await, records, "a refused undo wrote");
+    assert_eq!(a.store.unsynced_operations().await.unwrap(), ops);
     settle(&mut a, &mut b).await;
     for d in [&a, &b] {
         assert_eq!(d.open_titles(&ListKey::MyTasks), ["water"]);
