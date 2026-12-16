@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { Button, Snackbar as MuiSnackbar, SnackbarContent } from "@mui/material";
 import { useEngine } from "../state/EngineProvider";
+import { undoLast } from "../state/undo";
 
 type Toast = { id: number; message: string; undo: boolean };
 type ShowSnack = (message: string, opts?: { undo?: boolean }) => void;
@@ -28,7 +29,7 @@ export function SnackProvider({ children }: { children: ReactNode }) {
 
   const undo = () => {
     setOpen(false);
-    engine?.call({ op: "exec", command: "Undo" }).catch((e: unknown) => console.error("undo failed", e));
+    if (engine) void undoLast(engine, show);
   };
 
   return (
