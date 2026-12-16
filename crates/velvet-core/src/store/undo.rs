@@ -5,7 +5,7 @@ use super::lists::norm;
 use super::{STAMP_ONE_BY_ONE, Store};
 use crate::error::Result;
 use crate::index::Index;
-use crate::keys::{KIND, KIND_LIST, LIST_NAME, MODIFIED, PROJECT};
+use crate::keys::{KIND, KIND_LIST, LIST_NAME, MODIFIED, PROJECT, STATUS};
 use crate::model::{ListKey, TaskId, TaskStatus};
 use crate::record::{Record, parse_record, write_list_fields, write_task_fields};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -34,6 +34,7 @@ pub(super) enum Step {
         maybe_sent: bool,
         /// The list records it created for lists without tasks.
         empty_lists: Vec<Uuid>,
+        revived: Vec<Revived>,
     },
     /// Only enough to find it in the log: an import can hold thousands of
     /// records, so it can't be undone once it has synced.
@@ -43,16 +44,18 @@ pub(super) enum Step {
     },
 }
 
-impl Step {
-    /// The command `ops`, about to be committed on the data of `index`.
-    pub(super) fn command(ops: &Operations, index: &Index) -> Step {
-        Step::Command {
-            ops: ops.clone(),
-            maybe_sent: false,
-            empty_lists: empty_lists(ops, index),
-        }
-    }
+/// A deleted task the step brought back (the next one of a repeat). `ops` hold
+/// only the fields that differed, so the rest is kept here.
+#[derive(Clone)]
+pub(super) struct Revived {
+    uuid: Uuid,
+    /// The whole record after the step, without `modified`.
+    props: BTreeMap<String, String>,
+    /// Its subtasks then, deleted ones aside.
+    subtasks: Vec<TaskId>,
+}
 
+impl Step {
     pub(super) fn import(ops: &Operations) -> Step {
         Step::Import {
             first: first_change(ops).cloned(),
@@ -131,6 +134,14 @@ fn first_change(ops: &Operations) -> Option<&Operation> {
     ops.iter().find(|o| !o.is_undo_point())
 }
 
+/// The properties of a stored record, without `modified`.
+fn props_of(data: &TaskData) -> BTreeMap<String, String> {
+    data.iter()
+        .filter(|(key, _)| *key != MODIFIED)
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
 /// Whether the list `name` has a task that isn't deleted.
 fn has_tasks(index: &Index, name: &str) -> bool {
     let want = norm(name);
@@ -164,6 +175,46 @@ fn empty_lists(ops: &Operations, index: &Index) -> Vec<Uuid> {
 }
 
 impl<S: Storage> Store<S> {
+    /// The step for the command `ops`, which is about to be committed.
+    pub(super) async fn command_step(&mut self, ops: &Operations) -> Result<Step> {
+        Ok(Step::Command {
+            ops: ops.clone(),
+            maybe_sent: false,
+            empty_lists: empty_lists(ops, &self.index),
+            revived: self.revived_by(ops).await?,
+        })
+    }
+
+    /// The deleted tasks `ops` bring back, as they will be after the commit.
+    async fn revived_by(&mut self, ops: &Operations) -> Result<Vec<Revived>> {
+        let mut revived = Vec::new();
+        for (uuid, change) in changes(ops).unwrap_or_default() {
+            let status = change.props.get(STATUS);
+            if !status.is_some_and(|(before, after)| {
+                *before == Some("deleted") && *after != Some("deleted")
+            }) {
+                continue;
+            }
+            let Some(data) = self.load_data(uuid).await? else {
+                continue;
+            };
+            let mut props = props_of(&data);
+            for (key, (_, after)) in change.props {
+                match after {
+                    Some(value) => props.insert(key.to_string(), value.to_string()),
+                    None => props.remove(key),
+                };
+            }
+            let subtasks = self.subtasks_of(TaskId(uuid));
+            revived.push(Revived {
+                uuid,
+                props,
+                subtasks: subtasks.into_iter().map(|t| t.id).collect(),
+            });
+        }
+        Ok(revived)
+    }
+
     /// Reverts the most recent command, whether or not it has synced; repeated,
     /// up to the last 20. An import reverts only until it syncs.
     /// After a restart, only commands that haven't synced are left to undo.
@@ -212,8 +263,11 @@ impl<S: Storage> Store<S> {
                 ..
             } if ops == logged => self.remove_from_log(logged).await,
             Step::Command {
-                ops, empty_lists, ..
-            } => self.write_reverse(&ops, &empty_lists).await,
+                ops,
+                empty_lists,
+                revived,
+                ..
+            } => self.write_reverse(&ops, &empty_lists, &revived).await,
         }
     }
 
@@ -232,12 +286,17 @@ impl<S: Storage> Store<S> {
 
     /// Commits the reverse of `step` as new changes. Returns `false`, with
     /// nothing written, if what the step wrote isn't all there any more.
-    async fn write_reverse(&mut self, step: &Operations, empty_lists: &[Uuid]) -> Result<bool> {
+    async fn write_reverse(
+        &mut self,
+        step: &Operations,
+        empty_lists: &[Uuid],
+        revived: &[Revived],
+    ) -> Result<bool> {
         let Some(changes) = changes(step) else {
             return Ok(false);
         };
         let mut stored = self.load_changed(&changes).await?;
-        if !self.unchanged_since(&changes, empty_lists, &stored) {
+        if !self.unchanged_since(&changes, empty_lists, revived, &stored) {
             return Ok(false);
         }
         let now = chrono::Utc::now();
@@ -296,11 +355,12 @@ impl<S: Storage> Store<S> {
     }
 
     /// Whether everything a step wrote is still as it left it, and nothing
-    /// was added to the tasks and lists it created.
+    /// was added to the tasks and lists it created or brought back.
     fn unchanged_since(
         &self,
         changes: &BTreeMap<Uuid, Change<'_>>,
         empty_lists: &[Uuid],
+        revived: &[Revived],
         stored: &HashMap<Uuid, TaskData>,
     ) -> bool {
         let as_left = changes.iter().all(|(uuid, change)| {
@@ -320,11 +380,18 @@ impl<S: Storage> Store<S> {
         let new_subtask = self.index.tasks.values().any(|t| {
             t.status != TaskStatus::Deleted && !created(t.id) && t.parent.is_some_and(created)
         });
+        let revived_as_left = revived.iter().all(|r| {
+            stored.get(&r.uuid).map(props_of).as_ref() == Some(&r.props)
+                && self
+                    .subtasks_of(TaskId(r.uuid))
+                    .iter()
+                    .all(|t| r.subtasks.contains(&t.id))
+        });
         let list_in_use = empty_lists.iter().any(|uuid| {
             let name = stored.get(uuid).and_then(|data| data.get(LIST_NAME));
             name.is_some_and(|name| has_tasks(&self.index, name))
         });
-        as_left && !new_subtask && !list_in_use
+        as_left && revived_as_left && !new_subtask && !list_in_use
     }
 }
 
@@ -938,6 +1005,59 @@ mod tests {
         assert!(!s.undo().await.unwrap());
         assert_eq!(s.index().task(id).unwrap().status, TaskStatus::Completed);
         assert_eq!(s.index().task(next).unwrap().status, TaskStatus::Open);
+    }
+
+    /// A repeat completed, undone and completed again, so that the second time
+    /// brought its next task back; synced.
+    async fn revived() -> (Mem, Remote, TaskId, TaskId) {
+        let mut s = mem_store(TZ).await;
+        let mut remote = Remote::new();
+        let id = s.add_task(daily("d")).await.unwrap();
+        let next = s.complete(id).await.unwrap().unwrap();
+        remote.sync(&mut s).await;
+        assert!(s.undo().await.unwrap());
+        assert_eq!(s.complete(id).await.unwrap(), Some(next));
+        remote.sync(&mut s).await;
+        (s, remote, id, next)
+    }
+
+    #[tokio::test]
+    async fn a_revived_next_task_undoes_to_deleted() {
+        let (mut s, _, id, next) = revived().await;
+        assert!(s.undo().await.unwrap());
+        assert_eq!(s.index().task(id).unwrap().status, TaskStatus::Open);
+        assert_eq!(s.index().task(next).unwrap().status, TaskStatus::Deleted);
+    }
+
+    #[tokio::test]
+    async fn a_revived_next_task_that_changed_refuses() {
+        for key in [DESCRIPTION, DETAILS] {
+            let (mut s, _, _, next) = revived().await;
+            set(&mut s, next.0, &[(key, Some("other"))]).await;
+            let before = props(&mut s).await;
+            let ops = s.unsynced_operations().await.unwrap();
+            assert!(!s.undo().await.unwrap(), "{key}");
+            assert_eq!(props(&mut s).await, before, "{key}");
+            assert_eq!(s.unsynced_operations().await.unwrap(), ops, "{key}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_revived_next_task_with_a_new_subtask_refuses() {
+        let (mut s, mut remote, id, next) = revived().await;
+        let child = plain_task(&mut s, "child").await;
+        set(&mut s, child.0, &[(PARENT, Some(&next.to_string()))]).await;
+        let before = props(&mut s).await;
+        assert!(!s.undo().await.unwrap());
+        assert_eq!(props(&mut s).await, before);
+
+        // One that was there when the command brought it back doesn't count.
+        s.uncomplete(id).await.unwrap();
+        s.complete(id).await.unwrap();
+        remote.sync(&mut s).await;
+        assert!(s.undo().await.unwrap());
+        assert_eq!(s.index().task(next).unwrap().status, TaskStatus::Deleted);
+        assert_eq!(s.index().task(child).unwrap().status, TaskStatus::Open);
     }
 
     #[tokio::test]

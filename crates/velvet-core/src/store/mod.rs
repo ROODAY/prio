@@ -269,7 +269,7 @@ impl<S: Storage> Store<S> {
         self.stamp_modified(&mut ops).await?;
         let step = match ops.first() {
             Some(Operation::UndoPoint) if import => Some(undo::Step::import(&ops)),
-            Some(Operation::UndoPoint) => Some(undo::Step::command(&ops, &self.index)),
+            Some(Operation::UndoPoint) => Some(self.command_step(&ops).await?),
             _ => None,
         };
         self.replica.commit_operations(ops).await?;

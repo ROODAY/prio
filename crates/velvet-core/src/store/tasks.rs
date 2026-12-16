@@ -35,7 +35,7 @@ impl<S: Storage> Store<S> {
     }
 
     /// Non-deleted tasks whose parent is `id`, in uuid order.
-    fn subtasks_of(&self, id: TaskId) -> Vec<TaskRecord> {
+    pub(super) fn subtasks_of(&self, id: TaskId) -> Vec<TaskRecord> {
         let mut v: Vec<TaskRecord> = self
             .index
             .tasks
