@@ -538,6 +538,38 @@ test("the Completed count changes when the row leaves", async ({ freshPage: page
   await expect(card(page).getByTestId("task-row")).toHaveCount(1);
 });
 
+test("a subtask completed before its parent stays in Completed while the parent is held", async ({ freshPage: page }) => {
+  await openApp(page);
+  const ids = await addShown(page, ["P", "Q"]);
+  for (const title of ["Y", "X"]) await exec(page, { AddTask: { list: "MyTasks", parent: ids.P!, title, details: "", when: null, deadline: null, starred: false, repeat: null } });
+  const x = (await page.evaluate(() => window.__velvet!.call<{ completed: { id: string; title: string }[]; open: { subtasks: { id: string; title: string }[] }[] }>({ op: "listView", key: "MyTasks" }))).open[0]!.subtasks.find((s) => s.title === "X")!.id;
+  await exec(page, { Complete: { id: x } });
+  await expect(page.getByRole("button", { name: "Completed (1)" })).toBeVisible();
+  await settle(page);
+  // Each frame: whether a copy shows, and the Completed button's text.
+  await page.evaluate(() => {
+    const seen: { copy: boolean; completed: string | null }[] = [];
+    let on = true;
+    const look = () => {
+      if (!on) return;
+      const copy = document.querySelector("[data-testid=task-row][aria-hidden=true]") !== null;
+      const button = [...document.querySelectorAll("[aria-expanded]")].map((b) => /Completed \(\d+\)/.exec(b.textContent!)?.[0]).find(Boolean);
+      seen.push({ copy, completed: button ?? null });
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { __seen: () => ((on = false), seen) });
+  });
+  await circle(card(page), "P").click();
+  await expect(rowTitles(card(page))).toHaveText(["Q"]);
+  await page.waitForTimeout(100);
+  const seen = await page.evaluate(() => (window as unknown as { __seen(): { copy: boolean; completed: string | null }[] }).__seen());
+  const held = seen.filter((f) => f.copy);
+  expect(held.length).toBeGreaterThan(0);
+  // X was done before: only the copy's own rows wait for it to leave.
+  for (const f of held) expect(f.completed).toBe("Completed (1)");
+});
+
 test("a held copy is drawn with style rules the page already has", async ({ freshPage: page }) => {
   // Speed: a rule added when the first copy is drawn makes the browser restyle every row (25 ms on 2,000).
   await openApp(page);

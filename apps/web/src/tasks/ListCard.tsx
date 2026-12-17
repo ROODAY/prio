@@ -152,8 +152,13 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
     store.lastRows.set(cid, rows);
     store.seen(held, openIds);
   }, [store, cid, rows, held, openIds]);
-  // The Completed section gets a held task when its row leaves.
-  const done = useMemo(() => (held.size === 0 ? completed : completed.filter((c) => !held.has(c.id) && !(c.parent !== null && held.has(c.parent)))), [completed, held]);
+  // The Completed section gets a held task (and the subtasks its copy shows) when the copy leaves.
+  const done = useMemo(() => {
+    if (held.size === 0) return completed;
+    const copies = idsOf(rows);
+    for (const id of openIds) copies.delete(id);
+    return copies.size === 0 ? completed : completed.filter((c) => !copies.has(c.id));
+  }, [completed, held, rows, openIds]);
 
   // Rows slide into place after a change; an editor opening or closing moves the rows below with its own timing.
   useFlip(rowsBox, [rows], [editing, left]);
