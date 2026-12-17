@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useDragState } from "../dnd/DragState";
 import { MOTION, reducedMotion } from "../lib/motion";
 
@@ -148,7 +148,9 @@ class Flipper {
 
   /** After a change: slides each near row whose place moved from where it is drawn now; with `animate` false it only measures. */
   update(editor: boolean, animate: boolean) {
-    const listTop = this.list.getBoundingClientRect().top;
+    // Read only once a row is measured: at the first measuring no row is near yet, and reading it would lay out the
+    // page for nothing.
+    let listTop: number | undefined;
     const els = this.list.querySelectorAll<HTMLElement>("[data-flip-id]");
     /** New rows the observer hasn't reported yet, in page order: not measured, but they may slide into an empty list. */
     const fresh: [string, HTMLElement][] = [];
@@ -171,6 +173,7 @@ class Flipper {
         continue;
       }
       const vis = this.offset(el);
+      listTop ??= this.list.getBoundingClientRect().top;
       next.set(id, el.getBoundingClientRect().top - listTop - vis);
       running.set(id, vis);
       byId.set(id, el);
@@ -211,6 +214,8 @@ class Flipper {
   }
 }
 
+type Draw = { deps: readonly unknown[]; editor: readonly unknown[]; dragging: boolean };
+
 /**
  * Slides the rows (`[data-flip-id]` elements) inside `list` into place after each draw where `deps` or `editor`
  * changed: each row within a screen of the viewport whose place moved slides from where it was drawn to its new place.
@@ -221,14 +226,22 @@ class Flipper {
 export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unknown[], editor: readonly unknown[] = []): void {
   const dragging = useDragState().kind !== null;
   const flipper = useRef<Flipper | null>(null);
-  const last = useRef<{ deps: readonly unknown[]; editor: readonly unknown[]; dragging: boolean } | null>(null);
+  /** What the rows were measured for last. */
+  const last = useRef<Draw | null>(null);
+  /** The latest draw's. */
+  const latest = useRef<Draw | null>(null);
 
-  useLayoutEffect(() => {
+  // Set up after the first draw rather than in it: nothing has moved yet, and finding the scroller reads styles, which
+  // in that draw would style the whole page before it can show (90 ms on 2,000 rows).
+  useEffect(() => {
     const el = list.current;
     if (!el) return;
     const f = new Flipper(el);
     flipper.current = f;
-    last.current = null;
+    const now = latest.current!;
+    last.current = now;
+    f.paused = now.dragging;
+    if (!now.dragging) f.update(false, false);
     return () => {
       f.dispose();
       flipper.current = null;
@@ -237,6 +250,7 @@ export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unkn
 
   // Every draw; only a change of `deps`, `editor` or the drag does something.
   useLayoutEffect(() => {
+    latest.current = { deps, editor, dragging };
     const f = flipper.current;
     if (!f) return;
     const prev = last.current;

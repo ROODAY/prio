@@ -315,6 +315,38 @@ test("off-screen rows are not measured", async ({ freshPage: page }) => {
   expect(calls.filter((c) => c.top <= -vh || c.top >= 2 * vh)).toEqual([]);
 });
 
+test("opening the app reads no styles or layout of the rows in the draw that shows them", async ({ freshPage: page }) => {
+  // Speed: such a read makes the browser style and lay out the whole list at once, inside that draw, before the
+  // first rows can show. Nothing has moved yet, so there is nothing to measure.
+  await openApp(page);
+  await addShown(page, ["A", "B", "C"]);
+  await page.addInitScript(() => {
+    const early: string[] = [];
+    // Set at the end of the draw that put the rows in (a mutation observer runs after the task that changed the page).
+    let shown = false;
+    const holdsRows = (el: unknown) => !shown && el instanceof Element && el.querySelector("[data-flip-id]") !== null;
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (holdsRows(this)) early.push(`getBoundingClientRect ${this.tagName}`);
+      return rect.call(this);
+    };
+    const style = window.getComputedStyle;
+    window.getComputedStyle = (el: Element, pseudo?: string | null) => {
+      if (holdsRows(el)) early.push(`getComputedStyle ${el.tagName}`);
+      return style.call(window, el, pseudo);
+    };
+    new MutationObserver((_, o) => {
+      if (!document.querySelector("[data-flip-id]")) return;
+      o.disconnect();
+      shown = true;
+    }).observe(document, { childList: true, subtree: true });
+    Object.assign(window, { __early: early });
+  });
+  await page.reload();
+  await expect(rowTitles(card(page))).toHaveCount(3);
+  expect(await page.evaluate(() => (window as unknown as { __early: string[] }).__early)).toEqual([]);
+});
+
 test("filling an empty list with 2,000 tasks slides only the rows near the screen", async ({ freshPage: page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1600, height: 800 });
