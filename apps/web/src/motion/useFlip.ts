@@ -61,7 +61,11 @@ class Flipper {
   private ro: ResizeObserver;
   paused = false;
 
+  /** The scroller that bounds "near" (null: the viewport). */
+  private root: HTMLElement | null;
+
   constructor(private list: HTMLElement) {
+    this.root = scroller(list);
     this.io = new IntersectionObserver(
       (entries) => {
         const top = this.list.getBoundingClientRect().top;
@@ -78,7 +82,7 @@ class Flipper {
           }
         }
       },
-      { root: scroller(list), rootMargin: "100% 0px" },
+      { root: this.root, rootMargin: "100% 0px" },
     );
     // A layout change that isn't a change of rows (the window resized, a title wrapping differently) moves rows
     // without a slide: remember their new places, or the next change would slide them from the old ones.
@@ -100,6 +104,21 @@ class Flipper {
     this.pos = new Map();
     for (const el of this.near) if (el.isConnected) this.pos.set(el.dataset.flipId!, el.getBoundingClientRect().top - top - this.offset(el));
     this.dropped = true;
+  }
+
+  /**
+   * The rows of `fresh` within a screen of the viewport, like the observer's. Rows are in page order, so the reading of
+   * their places stops at the first one below that window.
+   */
+  private nearFresh(fresh: [string, HTMLElement][]): [string, HTMLElement][] {
+    const r = this.root?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, height: innerHeight };
+    const out: [string, HTMLElement][] = [];
+    for (const [id, el] of fresh) {
+      const box = el.getBoundingClientRect();
+      if (box.top > r.bottom + r.height) break;
+      if (box.bottom >= r.top - r.height) out.push([id, el]);
+    }
+    return out;
   }
 
   private track(id: string, el: HTMLElement, anim: Animation) {
@@ -131,7 +150,8 @@ class Flipper {
   update(editor: boolean, animate: boolean) {
     const listTop = this.list.getBoundingClientRect().top;
     const els = this.list.querySelectorAll<HTMLElement>("[data-flip-id]");
-    const first = this.ids === null;
+    /** New rows the observer hasn't reported yet, in page order: not measured, but they may slide into an empty list. */
+    const fresh: [string, HTMLElement][] = [];
     const ids = new Set<string>();
     const current = new Set<HTMLElement>();
     const next = new Map<string, number>();
@@ -145,8 +165,11 @@ class Flipper {
         this.observed.add(el);
         this.io.observe(el);
       }
-      // A row the observer hasn't reported yet is new: measured, except at the first draw (the observer does it).
-      if (this.far.has(el) || (first && !this.near.has(el))) continue;
+      // Only rows the observer reported near are measured; it measures the others when they come near.
+      if (!this.near.has(el)) {
+        if (!this.far.has(el)) fresh.push([id, el]);
+        continue;
+      }
       const vis = this.offset(el);
       next.set(id, el.getBoundingClientRect().top - listTop - vis);
       running.set(id, vis);
@@ -169,7 +192,7 @@ class Flipper {
       // Into an empty list (the web's editor aside, whose typed row becomes the real one in place): the rows slide down.
       const isRow = (id: string) => !id.startsWith("heading:");
       if (!editor && ![...prevIds].some(isRow) && [...ids].some(isRow))
-        for (const [id, el] of byId) {
+        for (const [id, el] of this.nearFresh(fresh)) {
           const anim = el.animate([{ transform: `translateY(-${EMPTY_DROP}px)` }, { transform: "translateY(0)" }], { duration: MOTION.appear, easing: MOTION.ease });
           this.track(id, el, anim);
         }

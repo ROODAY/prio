@@ -310,6 +310,31 @@ test("off-screen rows are not measured", async ({ freshPage: page }) => {
   expect(calls.filter((c) => c.top <= -vh || c.top >= 2 * vh)).toEqual([]);
 });
 
+test("filling an empty list with 2,000 tasks slides only the rows near the screen", async ({ freshPage: page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await openApp(page);
+  await expect(card(page).getByTestId("task-row")).toHaveCount(0);
+  await page.evaluate(() => {
+    const calls: { top: number }[] = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args: Parameters<Element["animate"]>) {
+      if (this.closest("[role=list]")) calls.push({ top: this.getBoundingClientRect().top });
+      return animate.apply(this, args);
+    };
+    Object.assign(window, { __calls: calls });
+  });
+  const items = Array.from({ length: 2000 }, (_, i) => ({ kind: "tasks#task", id: `T${i}`, title: `Task ${i}`, status: "needsAction", updated: "2026-01-01T00:00:00.000Z" }));
+  await exec(page, { ImportGoogle: { json: JSON.stringify({ kind: "tasks#taskLists", items: [{ kind: "tasks#tasks", id: "L0", title: "My Tasks", items }] }) } });
+  await expect(page.getByTestId("task-row")).toHaveCount(2000, { timeout: 60_000 });
+  await page.waitForTimeout(300);
+  const calls = await page.evaluate(() => (window as unknown as { __calls: { top: number }[] }).__calls);
+  const vh = 800;
+  // The first rows slide down into the empty card; those further than a screen away don't.
+  expect(calls.filter((c) => c.top > -vh && c.top < 2 * vh).length).toBeGreaterThan(0);
+  expect(calls.filter((c) => c.top <= -vh || c.top >= 2 * vh)).toEqual([]);
+});
+
 test("typing goes on while the editor opens", async ({ freshPage: page }) => {
   await openApp(page);
   await addShown(page, ["A"]);
