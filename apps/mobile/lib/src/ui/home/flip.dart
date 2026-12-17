@@ -7,6 +7,10 @@ import '../motion.dart';
 /// How far the first rows of an empty list slide down into place (dp).
 const _emptyDrop = 32.0;
 
+/// The [FlipBox] key of what follows a card's rows (its end, and anything
+/// below it): never a row's.
+enum FlipAfter { cardEnd }
+
 /// One scroll view's rows that slide into place after a change (FLIP): each
 /// [FlipBox] remembers its place, and when a change moves it, it is drawn at
 /// its old place and slides to the new one.

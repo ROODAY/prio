@@ -949,6 +949,24 @@ test("after a complete, Completed and the card's end slide up with the rows", as
   await expect(page.getByRole("button", { name: /Completed \(5\)/ })).toBeVisible();
 });
 
+test("the first complete: Completed shows below the rows and inside the card", async ({ freshPage: page }) => {
+  await openApp(page);
+  await addShown(page, ["A", "B", "C"]);
+  await expect(rowTitles(card(page))).toHaveText(["A", "B", "C"]);
+  await trackEnd(page);
+  await circle(card(page), "B").click();
+  const fs = await endFrames(page, 1100);
+  for (const [i, f] of fs.entries()) {
+    expect(f.cardBottom, `the card's end over the last row at frame ${i}`).toBeGreaterThanOrEqual(f.last - 0.5);
+    if (!f.done) continue;
+    expect(f.done.top, `Completed over the last row at frame ${i}`).toBeGreaterThanOrEqual(f.last - 0.5);
+    expect(f.cardBottom, `the card's end cuts through Completed at frame ${i}`).toBeGreaterThanOrEqual(f.done.bottom - 0.5);
+  }
+  expect(fs.at(-1)!.done).not.toBeNull();
+  // Completed comes in where the rows' end was and slides up with them.
+  expectGradual(fs.filter((f) => f.done).map((f) => f.done!.top), "Completed");
+});
+
 test("after an add, Completed and the card's end slide down with the rows", async ({ freshPage: page }) => {
   await withCompleted(page, ["A", "B", "C"]);
   await trackEnd(page);

@@ -230,7 +230,7 @@ class _ListCard extends StatelessWidget {
         ),
         ...children,
         FlipBox(
-          flipKey: _After.cardEnd,
+          flipKey: FlipAfter.cardEnd,
           child: Material(
             key: const ValueKey('card-end'),
             color: card,
@@ -242,9 +242,6 @@ class _ListCard extends StatelessWidget {
     );
   }
 }
-
-/// The [FlipScope] key of what follows the rows.
-enum _After { cardEnd }
 
 /// The card's title row with its sort and menu buttons.
 class _CardHeader extends StatelessWidget {

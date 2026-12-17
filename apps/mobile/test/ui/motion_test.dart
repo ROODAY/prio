@@ -833,6 +833,77 @@ void main() {
       expect(between.length, greaterThanOrEqualTo(2), reason: 'jumped: $ys');
     }
 
+    testWidgets('the first complete: Completed appears where it was and '
+        'slides up with the rows', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      expect(find.textContaining('Completed ('), findsNothing);
+      engine.views[_mine] = view(
+        _summary(),
+        open: [node(item('Alpha')), node(item('Charlie'))],
+        completed: [item('Bravo', completed: true, completedAt: 0)],
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('Bravo')),
+          matching: find.byIcon(Icons.radio_button_unchecked),
+        ),
+      );
+      await tester.pump();
+      final ys = <double>[];
+      for (var i = 0; i <= 50; i++) {
+        if (i > 0) await tester.pump(_frame);
+        final bottom = rowBottom(tester, 'Charlie');
+        expect(
+          endTop(tester),
+          greaterThanOrEqualTo(bottom - 0.5),
+          reason: 'card end over the row at frame $i',
+        );
+        if (find.textContaining('Completed (').evaluate().isEmpty) continue;
+        expect(
+          completedTop(tester),
+          greaterThanOrEqualTo(bottom - 0.5),
+          reason: 'Completed over the row at frame $i',
+        );
+        ys.add(completedTop(tester));
+      }
+      expect(find.text('Completed (1)'), findsOneWidget);
+      final from = ys.first, to = ys.last;
+      expect(from, isNot(closeTo(to, 1)), reason: 'jumped: $ys');
+      final between = ys
+          .where((y) => (y - from).abs() > 0.5 && (y - to).abs() > 0.5)
+          .toSet();
+      expect(between.length, greaterThanOrEqualTo(2), reason: 'jumped: $ys');
+    });
+
+    testWidgets('an add with no completed tasks: the card end slides down', (
+      tester,
+    ) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      final app = await pumpVelvet(tester, engine);
+      final before = endTop(tester);
+      _show(engine, ['Alpha', 'New', 'Bravo', 'Charlie']);
+      app.views.refresh();
+      await tester.pump();
+      final ys = <double>[before];
+      for (var i = 0; i <= 24; i++) {
+        if (i > 0) await tester.pump(_frame);
+        expect(
+          endTop(tester),
+          greaterThanOrEqualTo(rowBottom(tester, 'Charlie') - 0.5),
+          reason: 'card end over the row at frame $i',
+        );
+        ys.add(endTop(tester));
+      }
+      final from = ys.first, to = ys.last;
+      expect(from, isNot(closeTo(to, 1)), reason: '$ys');
+      expect(
+        ys.where((y) => (y - from).abs() > 0.5 && (y - to).abs() > 0.5).length,
+        greaterThanOrEqualTo(2),
+        reason: '$ys',
+      );
+    });
+
     testWidgets('a complete: they slide up after the hold, never over the '
         'rows', (tester) async {
       final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
