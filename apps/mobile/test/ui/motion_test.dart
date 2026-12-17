@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -542,6 +544,30 @@ void main() {
       at(710, []);
       await tester.pumpAndSettle(const Duration(seconds: 5));
       expect(_top(tester, 'Delta'), closeTo(alpha, 0.5));
+    });
+
+    testWidgets('a second tap on the circle before the list answers sends '
+        'nothing', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      final gate = engine.execGate = Completer<void>();
+      _show(engine, ['Alpha', 'Charlie']);
+      await complete(tester, 'Bravo');
+      await tester.pump(const Duration(milliseconds: 50));
+      // Still in the list (the command hasn't answered), showing the check.
+      expect(checked(tester, 'Bravo'), isTrue);
+      await tester.tap(
+        find.descendant(of: rowOf('Bravo'), matching: find.byIcon(Icons.check)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(engine.commands.whereType<CommandDto_Complete>(), hasLength(1));
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300)); // 400 from the tap
+      expect(checked(tester, 'Bravo'), isTrue);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(find.text('Bravo'), findsNothing);
+      expect(engine.commands.whereType<CommandDto_Complete>(), hasLength(1));
     });
 
     testWidgets('undo during hold brings the row back without a slide', (

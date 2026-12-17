@@ -167,6 +167,9 @@ class _CircleState extends State<_Circle> {
   }
 
   Future<void> _tap() async {
+    // Already completing: a second Complete would restart (or, failing,
+    // end) the hold the first one started.
+    if (_checking) return;
     final actions = VelvetScope.of(context).actions;
     if (widget.done) {
       await actions.uncomplete(context, widget.task);
