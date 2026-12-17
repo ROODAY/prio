@@ -23,16 +23,27 @@ type Timing = { duration: number; easing: string };
 /** How far the first rows of an empty list slide down into place (px). */
 const EMPTY_DROP = 32;
 
+/** How long rows stay where a drop left them (ms) if the move never changes them; then they slide to their places. */
+const DROP_HOLD = 1000;
+
 /** Every mounted list, for `flipDrop`. */
 const flippers = new Set<Flipper>();
 
 /**
- * Call when a drag ends, before the drop is drawn: remembers where each row is drawn now (where dnd-kit's drag put it),
- * so the rows slide on from there rather than from their places before the drag. The move the drop makes usually
- * arrives before the next frame, and the rows slide straight to their new places.
+ * Call when a drag ends, before the drop is drawn: remembers where each row is drawn now (where dnd-kit's drag put it).
+ * The drop's draw, which still has the old rows, keeps each row drawn there; once the move lands and the rows change,
+ * they slide on from there to their new places (never back toward their old ones first).
  */
 export function flipDrop(): void {
   for (const f of flippers) f.snapshot();
+}
+
+/**
+ * Call once a drop's command has answered and the views have loaded: rows still kept where the drop left them (the
+ * move changed nothing, or failed) slide to their places. A no-op when the rows have changed since.
+ */
+export function flipDropSettled(): void {
+  for (const f of flippers) f.settle();
 }
 
 /** The nearest ancestor that scrolls vertically, which bounds what is "near" the screen. */
@@ -51,6 +62,8 @@ class Flipper {
   /** Every row's id at the last change; null before the first. */
   private ids: Set<string> | null = null;
   private slides = new Map<string, { el: HTMLElement; anim: Animation }>();
+  /** Rows of `slides` kept where a drop left them (`update`'s `hold`), until the rows next change. */
+  private holds = new Set<string>();
   /** Rows the IntersectionObserver reported within a screen of the viewport. A row it hasn't reported yet is in neither. */
   private near = new Set<HTMLElement>();
   private far = new WeakSet<HTMLElement>();
@@ -123,9 +136,25 @@ class Flipper {
 
   private track(id: string, el: HTMLElement, anim: Animation) {
     this.slides.set(id, { el, anim });
+    this.holds.delete(id);
     anim.onfinish = () => {
-      if (this.slides.get(id)?.anim === anim) this.slides.delete(id);
+      if (this.slides.get(id)?.anim !== anim) return;
+      this.slides.delete(id);
+      this.holds.delete(id);
     };
+  }
+
+  /** Rows kept where a drop left them slide from there to their places. */
+  settle(timing: Timing = { duration: MOTION.reorder, easing: MOTION.ease }) {
+    for (const id of this.holds) {
+      const s = this.slides.get(id);
+      if (!s) continue;
+      const vis = s.el.isConnected ? this.offset(s.el) : 0;
+      s.anim.cancel();
+      this.slides.delete(id);
+      if (Math.abs(vis) >= 1) this.track(id, s.el, s.el.animate([{ transform: `translateY(${vis}px)` }, { transform: "translateY(0)" }], timing));
+    }
+    this.holds.clear();
   }
 
   /** How far `el` is drawn from its place by its slide. */
@@ -146,8 +175,12 @@ class Flipper {
     for (const el of this.near) if (el.isConnected) this.pos.set(el.dataset.flipId!, this.place(el, top));
   }
 
-  /** After a change: slides each near row whose place moved from where it is drawn now; with `animate` false it only measures. */
-  update(editor: boolean, animate: boolean) {
+  /**
+   * After a change: slides each near row whose place moved from where it is drawn now; with `animate` false it only
+   * measures. With `hold` (a drop's draw, before its move lands) each such row is kept where it is drawn instead, until
+   * the next change (or `settle`, or `DROP_HOLD` if neither comes).
+   */
+  update(editor: boolean, animate: boolean, hold = false) {
     // Read only once a row is measured: at the first measuring no row is near yet, and reading it would lay out the
     // page for nothing.
     let listTop: number | undefined;
@@ -203,11 +236,27 @@ class Flipper {
         const el = byId.get(id)!;
         this.slides.get(id)?.anim.cancel();
         this.slides.delete(id);
+        this.holds.delete(id);
         if (Math.abs(delta) < 1) continue;
-        this.track(id, el, el.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], timing));
+        if (!hold) {
+          this.track(id, el, el.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], timing));
+          continue;
+        }
+        // Kept at `delta` for `DROP_HOLD`, then (if nothing changed meanwhile) a slide of the usual length.
+        const at = `translateY(${delta}px)`;
+        const end = DROP_HOLD + MOTION.reorder;
+        const keep = el.animate([{ transform: at }, { transform: at, offset: DROP_HOLD / end, easing: MOTION.ease }, { transform: "translateY(0)" }], { duration: end, easing: "linear" });
+        this.track(id, el, keep);
+        this.holds.add(id);
       }
+      // Rows a drop kept in place that this change didn't move: they slide to their places from where they are.
+      if (!hold) this.settle(timing);
     }
-    for (const id of this.slides.keys()) if (!ids.has(id)) this.slides.delete(id);
+    for (const id of this.slides.keys())
+      if (!ids.has(id)) {
+        this.slides.delete(id);
+        this.holds.delete(id);
+      }
     this.pos = next;
     this.ids = ids;
     this.dropped = false;
@@ -260,6 +309,8 @@ export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unkn
     last.current = { deps, editor, dragging };
     f.paused = dragging;
     if (dragging) return; // dnd-kit moves the rows; after the drop they slide on from where it left them (`flipDrop`)
-    f.update(editorChanged, prev !== null && (!prev.dragging || f.dropped) && !reducedMotion());
+    // The drop's own draw still has the rows from before the move: they stay where the drag left them until it lands.
+    const dropDraw = prev !== null && prev.dragging && f.dropped && same(prev.deps, deps) && !editorChanged;
+    f.update(editorChanged, prev !== null && (!prev.dragging || f.dropped) && !reducedMotion(), dropDraw);
   });
 }

@@ -268,6 +268,81 @@ test("dropping a dragged row doesn't animate it twice", async ({ freshPage: page
   }
 });
 
+test("a drop whose move lands late doesn't send the rows back first", async ({ freshPage: page }) => {
+  // Holds the MoveTask command on its way to the core until `__move.release()`, as a busy core would answer late.
+  await page.addInitScript(() => {
+    const held: (() => void)[] = [];
+    let holding = false;
+    for (const proto of [MessagePort.prototype, Worker.prototype] as { postMessage(m: unknown): void }[]) {
+      const post = proto.postMessage;
+      proto.postMessage = function (this: EventTarget, m: unknown) {
+        const command = (m as { op?: string; command?: object } | undefined)?.command;
+        if (holding && command && "MoveTask" in command) held.push(() => post.call(this, m));
+        else post.call(this, m);
+      };
+    }
+    Object.assign(window, {
+      __move: {
+        hold: () => void (holding = true),
+        release: () => {
+          holding = false;
+          held.splice(0).forEach((send) => send());
+        },
+      },
+    });
+  });
+  type W = { __move: { hold(): void; release(): void } };
+  await openApp(page);
+  await addShown(page, ["A", "B", "C"]);
+  await settle(page);
+  const c = card(page);
+  const s = (await row(c, "A").boundingBox())!;
+  const t = (await row(c, "C").boundingBox())!;
+  await page.mouse.move(s.x + 150, s.y + s.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(s.x + 150, s.y + s.height / 2 + 8, { steps: 4 });
+  await page.mouse.move(s.x + 150, t.y + t.height * 0.7, { steps: 20 });
+  await expect(row(c, "C").locator("xpath=ancestor-or-self::*[@data-drop-over]")).toHaveCount(1);
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  await page.evaluate(() => (window as unknown as W).__move.hold());
+  await track(page);
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => (window as unknown as W).__move.release());
+  await expect(rowTitles(c)).toHaveText(["B", "C", "A"]);
+  const fs = await frames(page);
+  expect(fs.at(-1)!.order).toEqual(["B", "C", "A"]);
+  // While the move is on its way and after it lands, each row only ever gets closer to its new place.
+  for (const title of ["A", "B", "C"]) {
+    const final = fs.at(-1)!.tops[title]!;
+    const away = fs.map((f) => Math.abs(f.tops[title]! - final));
+    const back = away.findIndex((d, i) => i > 0 && d > away[i - 1]! + 0.5);
+    expect(back, `${title}: ${away.map((d) => d.toFixed(1)).join(", ")}`).toBe(-1);
+  }
+});
+
+test("a drop that moves nothing slides the row back at once", async ({ freshPage: page }) => {
+  await openApp(page);
+  await addShown(page, ["A", "B", "C"]);
+  await settle(page);
+  const c = card(page);
+  const s = (await row(c, "A").boundingBox())!;
+  await page.mouse.move(s.x + 150, s.y + s.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(s.x + 150, s.y + s.height / 2 + 12, { steps: 6 });
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  await track(page);
+  await page.mouse.up();
+  const fs = await frames(page, 600);
+  expect(fs.at(-1)!.order).toEqual(["A", "B", "C"]);
+  // Back in its place well before the drop's 1 s fallback, and only ever getting closer.
+  const back = fs.findIndex((f) => Math.abs(f.tops.A! - s.y) < 0.5 && fs.slice(fs.indexOf(f)).every((g) => Math.abs(g.tops.A! - s.y) < 0.5));
+  expect(back, fs.map((f) => (f.tops.A! - s.y).toFixed(1)).join(", ")).toBeGreaterThanOrEqual(0);
+  expect(fs[back]!.t - fs[0]!.t).toBeLessThan(500);
+  const away = fs.map((f) => Math.abs(f.tops.A! - s.y));
+  expect(away.findIndex((d, i) => i > 0 && d > away[i - 1]! + 0.5), away.map((d) => d.toFixed(1)).join(", ")).toBe(-1);
+});
+
 test("resize does not animate later", async ({ freshPage: page }) => {
   await openApp(page);
   const long = "A long title that wraps onto more lines when the card gets narrower, ".repeat(3).trim();
