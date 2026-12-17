@@ -133,6 +133,7 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
   const now = new Date();
   const myOrder = !starred && summary?.sort === "MyOrder";
   const rowsBox = useRef<HTMLElement | null>(null);
+  const afterRows = useRef<HTMLElement | null>(null);
 
   // The rows drawn: `open` with the tasks just completed here kept in their places for a moment (`withHeld`), merged
   // with the rows drawn last time. `open` itself stays what the keyboard, the tab stop and the count go by.
@@ -160,8 +161,9 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
     return copies.size === 0 ? completed : completed.filter((c) => !copies.has(c.id));
   }, [completed, held, rows, openIds]);
 
-  // Rows slide into place after a change; an editor opening or closing moves the rows below with its own timing.
-  useFlip(rowsBox, [rows], [editing, left]);
+  // Rows slide into place after a change; an editor opening or closing moves the rows below with its own timing. What
+  // follows them (the empty text, Completed) and the card's end slide with them.
+  useFlip(rowsBox, [rows], [editing, left], afterRows);
 
   // A clicked reminder asks the card showing the task to open its editor (and scroll into view).
   const openRequest = useOpenRequest();
@@ -381,8 +383,10 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
           {rows.map(renderNode)}
         </Box>
       </SortableContext>
-      {empty && <EmptyState kind={empty} />}
-      <CompletedSection items={done} today={today} tz={tz} />
+      <Box ref={afterRows}>
+        {empty && <EmptyState kind={empty} />}
+        <CompletedSection items={done} today={today} tz={tz} />
+      </Box>
     </>
   );
 });

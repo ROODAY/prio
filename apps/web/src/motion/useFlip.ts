@@ -77,7 +77,15 @@ class Flipper {
   /** The scroller that bounds "near" (null: the viewport). */
   private root: HTMLElement | null;
 
-  constructor(private list: HTMLElement) {
+  /** The list's height when last measured, without `after`'s slide; null before the first. */
+  private height: number | null = null;
+  private afterSlide: Animation | null = null;
+
+  constructor(
+    private list: HTMLElement,
+    /** The box after the list, to the card's end (see `slideAfter`). */
+    private after: RefObject<HTMLElement | null>,
+  ) {
     this.root = scroller(list);
     this.io = new IntersectionObserver(
       (entries) => {
@@ -171,7 +179,8 @@ class Flipper {
 
   /** Measures the near rows' places again, without sliding anything. */
   private remeasure() {
-    const top = this.list.getBoundingClientRect().top;
+    const { top, height } = this.list.getBoundingClientRect();
+    this.height = height;
     for (const el of this.near) if (el.isConnected) this.pos.set(el.dataset.flipId!, this.place(el, top));
   }
 
@@ -218,6 +227,15 @@ class Flipper {
         this.io.unobserve(el);
       }
 
+    // The list's height, for `after` (not at the first measuring, which reads no layout).
+    let height: number | null = null;
+    let bottom = 0;
+    if (this.ids !== null) {
+      const box = this.list.getBoundingClientRect();
+      height = box.height;
+      bottom = box.bottom;
+    }
+
     if (animate && this.ids !== null) {
       const prevIds = this.ids;
       const added = [...ids].some((id) => !prevIds.has(id));
@@ -227,6 +245,7 @@ class Flipper {
         : { duration: added ? MOTION.appear : removed ? MOTION.disappear : MOTION.reorder, easing: MOTION.ease };
       // Into an empty list (the web's editor aside, whose typed row becomes the real one in place): the rows slide down.
       const isRow = (id: string) => !id.startsWith("heading:");
+      if (!hold) this.slideAfter(height!, bottom, timing, [...prevIds].some(isRow) && [...ids].some(isRow));
       if (!editor && ![...prevIds].some(isRow) && [...ids].some(isRow))
         for (const [id, el] of this.nearFresh(fresh)) {
           const anim = el.animate([{ transform: `translateY(-${EMPTY_DROP}px)` }, { transform: "translateY(0)" }], { duration: MOTION.appear, easing: MOTION.ease });
@@ -259,9 +278,38 @@ class Flipper {
       }
     this.pos = next;
     this.ids = ids;
+    if (height !== null) this.height = height;
     this.dropped = false;
   }
+
+  /**
+   * What follows the list (`after`, inside the card) slides with the rows by the change of the list's height (`height`
+   * is the list's now, `bottom` its bottom): drawn where it was, and the card's end with it, by a bottom margin of the
+   * same size (one box's margin: the rows aren't laid out again). Only near the screen, and not into or out of an empty
+   * list, whose text shows at once.
+   */
+  private slideAfter(height: number, bottom: number, timing: Timing, rows: boolean) {
+    const el = this.after.current;
+    if (!el || this.height === null) return;
+    const s = this.afterSlide?.playState === "running" ? this.afterSlide : null;
+    const vis = s ? new DOMMatrixReadOnly(getComputedStyle(el).transform).m42 : 0;
+    const delta = this.height + vis - height;
+    if (Math.abs(this.height - height) < 1) return; // the list didn't change height: a running slide goes on
+    s?.cancel();
+    this.afterSlide = null;
+    const r = this.root?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, height: innerHeight };
+    if (!rows || Math.abs(delta) < 1 || bottom > r.bottom + r.height || bottom < r.top - r.height) return;
+    this.afterSlide = el.animate(
+      [
+        { transform: `translateY(${delta}px)`, marginBottom: `${delta}px` },
+        { transform: "translateY(0)", marginBottom: "0px" },
+      ],
+      timing,
+    );
+  }
 }
+
+const NO_AFTER: RefObject<HTMLElement | null> = { current: null };
 
 type Draw = { deps: readonly unknown[]; editor: readonly unknown[]; dragging: boolean };
 
@@ -269,10 +317,11 @@ type Draw = { deps: readonly unknown[]; editor: readonly unknown[]; dragging: bo
  * Slides the rows (`[data-flip-id]` elements) inside `list` into place after each draw where `deps` or `editor`
  * changed: each row within a screen of the viewport whose place moved slides from where it was drawn to its new place.
  * The slide takes `MOTION.appear` when a row is new, else `MOTION.disappear` when one left, else `MOTION.reorder`; when
- * `editor` changed (an editor opened or closed), the editor's timing, so the rows below follow its height.
+ * `editor` changed (an editor opened or closed), the editor's timing, so the rows below follow its height. `after`, the
+ * box after the list to the card's end, slides with the rows by the change of the list's height, the card's end too.
  * Nothing slides during a drag, nor with reduced motion.
  */
-export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unknown[], editor: readonly unknown[] = []): void {
+export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unknown[], editor: readonly unknown[] = [], after: RefObject<HTMLElement | null> = NO_AFTER): void {
   const dragging = useDragState().kind !== null;
   const flipper = useRef<Flipper | null>(null);
   /** What the rows were measured for last. */
@@ -285,7 +334,7 @@ export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unkn
   useEffect(() => {
     const el = list.current;
     if (!el) return;
-    const f = new Flipper(el);
+    const f = new Flipper(el, after);
     flipper.current = f;
     const now = latest.current!;
     last.current = now;
@@ -295,7 +344,7 @@ export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unkn
       f.dispose();
       flipper.current = null;
     };
-  }, [list]);
+  }, [list, after]);
 
   // Every draw; only a change of `deps`, `editor` or the drag does something.
   useLayoutEffect(() => {

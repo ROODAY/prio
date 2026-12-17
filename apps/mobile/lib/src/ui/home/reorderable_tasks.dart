@@ -478,6 +478,13 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     );
   }
 
+  /// What follows the rows in the [FlipScope], under a key that is never a
+  /// row's.
+  Widget _flipAfter(_After key, Widget child) => FlipBox(
+    flipKey: key,
+    child: RepaintBoundary(child: child),
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
@@ -554,21 +561,30 @@ class _ReorderableTasksState extends State<ReorderableTasks>
                             );
                           },
                         ),
+                      // The card's end and Completed slide with the rows.
                       SliverToBoxAdapter(
-                        child: Material(
-                          color: card,
-                          borderRadius: const BorderRadius.vertical(
-                            bottom: radius,
+                        child: _flipAfter(
+                          _After.cardEnd,
+                          Material(
+                            key: const ValueKey('card-end'),
+                            color: card,
+                            borderRadius: const BorderRadius.vertical(
+                              bottom: radius,
+                            ),
+                            child: const SizedBox(height: 12),
                           ),
-                          child: const SizedBox(height: 12),
                         ),
                       ),
-                      if (completed.isNotEmpty) ...[
-                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                      if (completed.isNotEmpty)
                         SliverToBoxAdapter(
-                          child: CompletedSection(tasks: completed),
+                          child: _flipAfter(
+                            _After.completed,
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: CompletedSection(tasks: completed),
+                            ),
+                          ),
                         ),
-                      ],
                     ],
                   ),
                 ),
@@ -612,3 +628,6 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     );
   }
 }
+
+/// The [FlipScope] keys of what follows the rows.
+enum _After { cardEnd, completed }

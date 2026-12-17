@@ -152,6 +152,7 @@ class _StarredRowsState extends State<_StarredRows> {
   @override
   Widget build(BuildContext context) {
     final copies = _held!.copies;
+    final card = cardColor(Theme.of(context).colorScheme);
     return FlipScope(
       ids: _ids,
       child: _PageScroll(
@@ -160,12 +161,15 @@ class _StarredRowsState extends State<_StarredRows> {
           // The engine has one fixed order for starred tasks and no command
           // to change it, so there is no sort button here.
           children: _rows.isEmpty
-              ? const [
-                  EmptyState(
-                    icon: Icons.star_border,
-                    title: 'No starred tasks',
-                    body:
-                        'Mark important tasks with a star so you can easily find them here',
+              ? [
+                  Material(
+                    color: card,
+                    child: const EmptyState(
+                      icon: Icons.star_border,
+                      title: 'No starred tasks',
+                      body:
+                          'Mark important tasks with a star so you can easily find them here',
+                    ),
                   ),
                 ]
               : [
@@ -173,7 +177,13 @@ class _StarredRowsState extends State<_StarredRows> {
                     FlipBox(
                       key: ValueKey(n.task.id),
                       flipKey: n.task.id,
-                      child: TaskRow(n.task, held: copies.contains(n.task.id)),
+                      child: Material(
+                        color: card,
+                        child: TaskRow(
+                          n.task,
+                          held: copies.contains(n.task.id),
+                        ),
+                      ),
                     ),
                 ],
         ),
@@ -197,6 +207,9 @@ class _PageScroll extends StatelessWidget {
   }
 }
 
+/// The card in pieces: its top with the header, [children] (each paints the
+/// card's colour, so a row's slide moves its piece of the card), and its end,
+/// which slides with the rows (see [FlipScope]).
 class _ListCard extends StatelessWidget {
   const _ListCard({required this.title, required this.children});
 
@@ -205,23 +218,33 @@ class _ListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return Material(
-      color: cardColor(s),
-      borderRadius: BorderRadius.circular(28),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Column(
-          children: [
-            _CardHeader(title: title),
-            ...children,
-          ],
+    final card = cardColor(Theme.of(context).colorScheme);
+    const radius = Radius.circular(28);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          color: card,
+          borderRadius: const BorderRadius.vertical(top: radius),
+          child: _CardHeader(title: title),
         ),
-      ),
+        ...children,
+        FlipBox(
+          flipKey: _After.cardEnd,
+          child: Material(
+            key: const ValueKey('card-end'),
+            color: card,
+            borderRadius: const BorderRadius.vertical(bottom: radius),
+            child: const SizedBox(height: 12),
+          ),
+        ),
+      ],
     );
   }
 }
+
+/// The [FlipScope] key of what follows the rows.
+enum _After { cardEnd }
 
 /// The card's title row with its sort and menu buttons.
 class _CardHeader extends StatelessWidget {

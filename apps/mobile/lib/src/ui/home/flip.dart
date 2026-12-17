@@ -18,6 +18,12 @@ const _emptyDrop = 32.0;
 /// scroll view's content, so scrolling moves nothing; only rows that are built
 /// have places, so a row that wasn't built simply appears.
 ///
+/// A [FlipBox] whose key isn't in [ids] (what follows the rows, such as the
+/// card's end) slides with them when a change moves it, but doesn't count as
+/// a row that came or went, and doesn't drop in. When the list has no rows
+/// before or after the change, it takes its new place at once, as the
+/// empty-list text does.
+///
 /// While the list is covered by another route (its [TickerMode] is off) it
 /// doesn't slide: the change waits, and plays when the list shows again.
 /// Nothing slides while [enabled] is false (a drag) or with reduced motion.
@@ -54,6 +60,9 @@ class FlipScopeState extends State<FlipScope>
   /// A change not yet drawn on screen, and what came and went in it (or in
   /// all the changes since the list was last on screen).
   bool _pending = false, _added = false, _removed = false, _fromEmpty = false;
+
+  /// The list had no rows before or after a change.
+  bool _noRows = false;
   bool _resetScheduled = false;
   bool _visible = true;
   bool _animate = true;
@@ -74,6 +83,7 @@ class FlipScopeState extends State<FlipScope>
     _added |= added;
     _removed |= !added && prev.any((id) => !_ids.contains(id));
     _fromEmpty |= prev.isEmpty && _ids.isNotEmpty;
+    _noRows |= prev.isEmpty || _ids.isEmpty;
     _pending = true;
   }
 
@@ -124,11 +134,12 @@ class FlipScopeState extends State<FlipScope>
       // list may be built visible a frame before it is drawn.
       SchedulerBinding.instance.addPostFrameCallback((_) {
         _resetScheduled = false;
-        _pending = _added = _removed = _fromEmpty = false;
+        _pending = _added = _removed = _fromEmpty = _noRows = false;
         _jump.clear();
       });
     }
     final key = box.flipKey;
+    final isRow = _ids.contains(key);
     final y = box._contentTop();
     final old = _pos[key];
     _pos[key] = y;
@@ -136,10 +147,10 @@ class FlipScopeState extends State<FlipScope>
     if (!_animate) {
       box._stop();
     } else if (_pending) {
-      if (_jump.contains(key)) {
+      if (_jump.contains(key) || (!isRow && _noRows)) {
         box._stop();
       } else if (old == null) {
-        if (_fromEmpty) {
+        if (_fromEmpty && isRow) {
           _start(box, -_emptyDrop, now, Motion.appear, clip: true);
         }
       } else if ((old - y).abs() >= 1) {

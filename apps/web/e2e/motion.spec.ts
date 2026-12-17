@@ -877,3 +877,91 @@ test("completing with Space moves focus to the next row as before; the copy take
   await expect(card(page).getByTestId("task-row")).toHaveCount(2);
   expect(await focused()).toBe(ids.A);
 });
+
+// What follows the rows (the Completed section and the card's end) slides with them, never drawn over them.
+
+type EndFrame = { t: number; last: number; done: { top: number; bottom: number } | null; cardBottom: number };
+
+/** Records each frame of My Tasks: the bottom of its last row as drawn, the Completed button's top and bottom, and the card's bottom. */
+async function trackEnd(page: Page) {
+  await settle(page);
+  await page.evaluate(() => {
+    const frames: EndFrame[] = [];
+    let on = true;
+    const look = () => {
+      if (!on) return;
+      const card = document.querySelector<HTMLElement>('section[aria-label="My Tasks"]')!;
+      const rows = card.querySelectorAll("[role=list] [data-testid=task-row]");
+      const button = [...card.querySelectorAll("button[aria-expanded]")].find((b) => b.textContent!.includes("Completed ("));
+      const b = button?.getBoundingClientRect();
+      frames.push({
+        t: performance.now(),
+        last: rows[rows.length - 1]!.getBoundingClientRect().bottom,
+        done: b ? { top: b.top, bottom: b.bottom } : null,
+        cardBottom: card.getBoundingClientRect().bottom,
+      });
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { __endFrames: () => ((on = false), frames) });
+  });
+}
+
+async function endFrames(page: Page, ms: number): Promise<EndFrame[]> {
+  await page.waitForTimeout(ms);
+  return page.evaluate(() => (window as unknown as { __endFrames(): EndFrame[] }).__endFrames());
+}
+
+/** `ys` goes from its first value to its last through at least 2 places in between (a slide, not a jump). */
+function expectGradual(ys: number[], what: string) {
+  const from = ys[0]!;
+  const to = ys.at(-1)!;
+  expect(Math.abs(to - from), `${what}: ${ys.join(", ")}`).toBeGreaterThan(ROW - 3);
+  expect(new Set(ys.filter((y) => Math.abs(y - from) > 0.5 && Math.abs(y - to) > 0.5)).size, `${what}: ${ys.join(", ")}`).toBeGreaterThanOrEqual(2);
+}
+
+/** In every frame the Completed button is below the last row and inside the card; it and the card's end slide. */
+function expectFollows(fs: EndFrame[]) {
+  for (const [i, f] of fs.entries()) {
+    expect(f.done, `Completed at frame ${i}`).not.toBeNull();
+    expect(f.done!.top, `Completed over the last row at frame ${i}`).toBeGreaterThanOrEqual(f.last - 0.5);
+    expect(f.cardBottom, `the card's end cuts through Completed at frame ${i}`).toBeGreaterThanOrEqual(f.done!.bottom - 0.5);
+  }
+  expectGradual(fs.map((f) => f.done!.top), "Completed");
+  expectGradual(fs.map((f) => f.cardBottom), "the card's end");
+}
+
+/** My Tasks with `open` (in that order) and four completed tasks. */
+async function withCompleted(page: Page, open: string[]) {
+  await openApp(page);
+  const done = await addShown(page, ["D1", "D2", "D3", "D4"]);
+  for (const id of Object.values(done)) await exec(page, { Complete: { id } });
+  await addShown(page, open);
+  await expect(rowTitles(card(page))).toHaveText(open);
+  await expect(page.getByRole("button", { name: /Completed \(4\)/ })).toBeVisible();
+}
+
+test("after a complete, Completed and the card's end slide up with the rows", async ({ freshPage: page }) => {
+  await withCompleted(page, ["A", "B", "C"]);
+  await trackEnd(page);
+  await circle(card(page), "B").click();
+  expectFollows(await endFrames(page, 1100));
+  await expect(page.getByRole("button", { name: /Completed \(5\)/ })).toBeVisible();
+});
+
+test("after an add, Completed and the card's end slide down with the rows", async ({ freshPage: page }) => {
+  await withCompleted(page, ["A", "B", "C"]);
+  await trackEnd(page);
+  await addTask(page, "New");
+  expectFollows(await endFrames(page, 700));
+});
+
+test("reduced motion: Completed jumps", async ({ freshPage: page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await withCompleted(page, ["A", "B", "C"]);
+  await trackEnd(page);
+  await circle(card(page), "B").click();
+  await expect(page.getByRole("button", { name: /Completed \(5\)/ })).toBeVisible();
+  const tops = (await endFrames(page, 300)).map((f) => f.done!.top);
+  expect(new Set(tops).size, tops.join(", ")).toBe(2);
+});

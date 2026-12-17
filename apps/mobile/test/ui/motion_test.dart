@@ -765,4 +765,177 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 5));
     });
   });
+
+  group('the card end and Completed slide with the rows', () {
+    final done = [
+      for (final t in ['Done 1', 'Done 2', 'Done 3', 'Done 4'])
+        item(t, completed: true, completedAt: 0),
+    ];
+
+    /// Scripts My Tasks to show [open], then [done] and [extra] completed.
+    void showWith(
+      FakeEngineApi engine,
+      List<String> open, [
+      List<TaskItemDto> extra = const [],
+    ]) => engine.views[_mine] = view(
+      _summary(),
+      open: [for (final t in open) node(item(t))],
+      completed: [...extra, ...done],
+    );
+
+    /// [title]'s row's bottom as drawn.
+    double rowBottom(WidgetTester tester, String title) {
+      final row = tester
+          .renderObject<RenderFlipBox>(
+            find.byWidgetPredicate((w) => w is FlipBox && w.flipKey == title),
+          )
+          .child!;
+      return row.localToGlobal(Offset(0, row.size.height)).dy;
+    }
+
+    double endTop(WidgetTester tester) =>
+        tester.getTopLeft(find.byKey(const ValueKey('card-end'))).dy;
+
+    double completedTop(WidgetTester tester) =>
+        tester.getTopLeft(find.textContaining('Completed (')).dy;
+
+    /// Over [frames] frames from now: the card end and the Completed title
+    /// are never drawn above the bottom of [last] (the last open row), and
+    /// the Completed title moves gradually from [before] (its top before the
+    /// change), through at least 2 places in between.
+    Future<void> expectFollows(
+      WidgetTester tester,
+      String last, {
+      required double before,
+      required int frames,
+    }) async {
+      final ys = <double>[before];
+      for (var i = 0; i <= frames; i++) {
+        if (i > 0) await tester.pump(_frame);
+        final bottom = rowBottom(tester, last);
+        expect(
+          endTop(tester),
+          greaterThanOrEqualTo(bottom - 0.5),
+          reason: 'card end over the row at frame $i',
+        );
+        expect(
+          completedTop(tester),
+          greaterThanOrEqualTo(bottom - 0.5),
+          reason: 'Completed over the row at frame $i',
+        );
+        ys.add(completedTop(tester));
+      }
+      final from = ys.first, to = ys.last;
+      expect(from, isNot(closeTo(to, 1)), reason: 'nothing moved: $ys');
+      final between = ys
+          .where((y) => (y - from).abs() > 0.5 && (y - to).abs() > 0.5)
+          .toSet();
+      expect(between.length, greaterThanOrEqualTo(2), reason: 'jumped: $ys');
+    }
+
+    testWidgets('a complete: they slide up after the hold, never over the '
+        'rows', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      showWith(engine, ['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      expect(find.text('Completed (4)'), findsOneWidget);
+      final before = completedTop(tester);
+      showWith(
+        engine,
+        ['Alpha', 'Charlie'],
+        [item('Bravo', completed: true, completedAt: 0)],
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('Bravo')),
+          matching: find.byIcon(Icons.radio_button_unchecked),
+        ),
+      );
+      await tester.pump();
+      // The 500 ms hold, then the 150 ms slide.
+      await expectFollows(tester, 'Charlie', before: before, frames: 50);
+      expect(find.text('Completed (5)'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('an add: they slide down with the rows', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      showWith(engine, ['Alpha', 'Bravo', 'Charlie']);
+      final app = await pumpVelvet(tester, engine);
+      final before = completedTop(tester);
+      showWith(engine, ['Alpha', 'New', 'Bravo', 'Charlie']);
+      app.views.refresh();
+      await tester.pump();
+      await expectFollows(tester, 'Charlie', before: before, frames: 24);
+    });
+
+    testWidgets('reduced motion: they jump', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      showWith(engine, ['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      final before = completedTop(tester);
+      showWith(
+        engine,
+        ['Alpha', 'Charlie'],
+        [item('Bravo', completed: true, completedAt: 0)],
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('Bravo')),
+          matching: find.byIcon(Icons.radio_button_unchecked),
+        ),
+      );
+      await tester.pump();
+      // In its new place from the first frame.
+      final after = completedTop(tester);
+      expect(after, lessThan(before - 0.5));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(_frame);
+        expect(completedTop(tester), closeTo(after, 0.01), reason: 'frame $i');
+      }
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('Starred: the card end slides up with the rows', (
+      tester,
+    ) async {
+      final engine = _engine(['Alpha'])
+        ..starredResult = [
+          item('Star A', starred: true),
+          item('Star B', starred: true),
+          item('Star C', starred: true),
+        ];
+      final app = await pumpVelvet(tester, engine);
+      await tester.tap(find.byIcon(Icons.star).first);
+      await tester.pumpAndSettle();
+      final before = endTop(tester);
+      engine.starredResult = [
+        item('Star A', starred: true),
+        item('Star C', starred: true),
+      ];
+      app.views.refresh();
+      await tester.pump();
+      final ys = <double>[];
+      for (var i = 0; i <= 12; i++) {
+        if (i > 0) await tester.pump(_frame);
+        expect(
+          endTop(tester),
+          greaterThanOrEqualTo(rowBottom(tester, 'Star C') - 0.5),
+          reason: 'card end over the row at frame $i',
+        );
+        ys.add(endTop(tester));
+      }
+      expect(ys.first, closeTo(before, 0.5), reason: '$ys');
+      expect(
+        ys.where((y) => y < before - 0.5 && y > ys.last + 0.5).length,
+        greaterThanOrEqualTo(2),
+        reason: '$ys',
+      );
+    });
+  });
 }
