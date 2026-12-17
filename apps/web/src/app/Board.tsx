@@ -143,7 +143,7 @@ function StarredBoard({ lists }: { lists: ListSummary[] }) {
   const names = useListNames(lists);
   const tz = localTz();
   const open = useMemo(
-    () => data?.map((task) => ({ task, subtasks: [] })),
+    () => data?.map((task) => ({ task, subtasks: [], heading: null })),
     [data]
   );
   return (
