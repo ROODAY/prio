@@ -106,6 +106,20 @@ test("added task pushes the rows below down over about 300 ms", async ({ freshPa
   }
 });
 
+test("a task added to an empty list slides down into place", async ({ freshPage: page }) => {
+  await openApp(page);
+  await expect(card(page).getByTestId("task-row")).toHaveCount(0);
+  await track(page);
+  await addTask(page, "First");
+  const fs = await frames(page);
+  const tops = fs.filter((f) => "First" in f.tops).map((f) => f.tops.First!);
+  const to = tops.at(-1)!;
+  expect(to - tops[0]!, tops.join(", ")).toBeGreaterThan(ROW - 3);
+  expect(to - tops[0]!, tops.join(", ")).toBeLessThan(ROW + 1);
+  expect(tops.every((y, i) => i === 0 || y >= tops[i - 1]! - 0.5), tops.join(", ")).toBe(true);
+  expect(tops.filter((y) => y > tops[0]! + 0.5 && y < to - 0.5).length).toBeGreaterThanOrEqual(10);
+});
+
 test("move to top slides both rows over about 150 ms", async ({ freshPage: page }) => {
   await openApp(page);
   const ids = await addShown(page, ["A", "B", "C"]);

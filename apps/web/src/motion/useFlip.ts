@@ -20,6 +20,9 @@ export function flipDeltas(prev: Map<string, number>, next: Map<string, number>,
 
 type Timing = { duration: number; easing: string };
 
+/** How far the first rows of an empty list slide down into place (px). */
+const EMPTY_DROP = 32;
+
 /** Every mounted list, for `flipDrop`. */
 const flippers = new Set<Flipper>();
 
@@ -99,6 +102,13 @@ class Flipper {
     this.dropped = true;
   }
 
+  private track(id: string, el: HTMLElement, anim: Animation) {
+    this.slides.set(id, { el, anim });
+    anim.onfinish = () => {
+      if (this.slides.get(id)?.anim === anim) this.slides.delete(id);
+    };
+  }
+
   /** How far `el` is drawn from its place by its slide. */
   private offset(el: HTMLElement): number {
     const s = this.slides.get(el.dataset.flipId!);
@@ -156,16 +166,19 @@ class Flipper {
       const timing: Timing = editor
         ? { duration: MOTION.editor, easing: MOTION.editorEase }
         : { duration: added ? MOTION.appear : removed ? MOTION.disappear : MOTION.reorder, easing: MOTION.ease };
+      // Into an empty list (the web's editor aside, whose typed row becomes the real one in place): the rows slide down.
+      const isRow = (id: string) => !id.startsWith("heading:");
+      if (!editor && ![...prevIds].some(isRow) && [...ids].some(isRow))
+        for (const [id, el] of byId) {
+          const anim = el.animate([{ transform: `translateY(-${EMPTY_DROP}px)` }, { transform: "translateY(0)" }], { duration: MOTION.appear, easing: MOTION.ease });
+          this.track(id, el, anim);
+        }
       for (const [id, delta] of flipDeltas(this.pos, next, running)) {
         const el = byId.get(id)!;
         this.slides.get(id)?.anim.cancel();
         this.slides.delete(id);
         if (Math.abs(delta) < 1) continue;
-        const anim = el.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], timing);
-        this.slides.set(id, { el, anim });
-        anim.onfinish = () => {
-          if (this.slides.get(id)?.anim === anim) this.slides.delete(id);
-        };
+        this.track(id, el, el.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], timing));
       }
     }
     for (const id of this.slides.keys()) if (!ids.has(id)) this.slides.delete(id);
