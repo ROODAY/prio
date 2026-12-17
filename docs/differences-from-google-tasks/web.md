@@ -37,9 +37,9 @@ The Chromium screenshot baselines in `apps/web/e2e/__screenshots__/` (spec: `app
 - **Local-only use.** Google Tasks is always signed in to an account. Prio can run on one device with no sync at all ("Use on this device only" in Welcome, or "Turn off sync on this device" in Settings), and sync can be turned on later with a three-way choice (merge, keep this device's tasks, keep the server's) when both sides already have tasks. Reason: a person who only uses one device should not need a key or a server.
 - Sort changes and the keyboard move shortcuts apply only in "My order", the same as dragging. In Google, how the keyboard moves behave under the other sorts was not observed.
 
-## Motion and date headings (0.10)
+## Motion and date headings
 
-- Rows slide when a task is added, completed, moved or changed by a sync, with timings measured from Google Tasks (300 ms to add, a 500 ms stay then a 150 ms close for a completed task, 150 ms for moves). The numbers come from observing Google; its exact easing curves aren't public, so Prio uses CSS `ease` throughout. Deliberate.
+- Rows slide when a task is added, completed, moved or changed by a sync, with timings measured from Google Tasks (300 ms to add, a 500 ms stay then a 150 ms close for a completed task, 150 ms for moves). The numbers come from observing Google; its exact easing curves aren't public, so Prio uses CSS `ease` for row slides. Deliberate.
 - The inline editor opens and closes with a 250 ms height slide, `cubic-bezier(0.4, 0, 0.2, 1)`, chosen by eye. Google's exact editor transitions (and its transitions while the details grow) were not measured. Prio doesn't animate height changes while typing. Guess.
 - A task moved to another list doesn't fly between lists, as in Google; the row leaves one card and arrives in the other. The "Task moved to..." snackbar with Undo is kept (Android shows no message). Deliberate.
 - A task shown in two cards (Starred and its own list) stays in both for the 500 ms after it's completed. Google's behaviour here was not observed. Guess.
