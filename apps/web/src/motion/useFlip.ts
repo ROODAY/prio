@@ -1,0 +1,215 @@
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useDragState } from "../dnd/DragState";
+import { MOTION, reducedMotion } from "../lib/motion";
+
+/**
+ * How far each row must slide (px, from where it is drawn to its new place) after a change, by id. `prev` and `next`
+ * are the rows' places (tops relative to the list, without any slide) before and after it; `running` is how far each
+ * row is drawn from its place by a slide still going on. Only rows whose place moved by a pixel or more get one: a new
+ * row shows in place, and a row whose place didn't change keeps its slide.
+ */
+export function flipDeltas(prev: Map<string, number>, next: Map<string, number>, running: Map<string, number>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [id, top] of next) {
+    const old = prev.get(id);
+    if (old === undefined || Math.abs(old - top) < 1) continue;
+    out.set(id, old + (running.get(id) ?? 0) - top);
+  }
+  return out;
+}
+
+type Timing = { duration: number; easing: string };
+
+/** Every mounted list, for `flipDrop`. */
+const flippers = new Set<Flipper>();
+
+/**
+ * Call when a drag ends, before the drop is drawn: remembers where each row is drawn now (where dnd-kit's drag put it),
+ * so the rows slide on from there rather than from their places before the drag. The move the drop makes usually
+ * arrives before the next frame, and the rows slide straight to their new places.
+ */
+export function flipDrop(): void {
+  for (const f of flippers) f.snapshot();
+}
+
+/** The nearest ancestor that scrolls vertically, which bounds what is "near" the screen. */
+function scroller(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === "auto" || o === "scroll") return p;
+  }
+  return null;
+}
+
+/** One list's rows: their last measured places, their slides, and which of them are within a screen of the viewport. */
+class Flipper {
+  /** Each near row's place: its top relative to the list, without its slide. */
+  private pos = new Map<string, number>();
+  /** Every row's id at the last change; null before the first. */
+  private ids: Set<string> | null = null;
+  private slides = new Map<string, { el: HTMLElement; anim: Animation }>();
+  /** Rows the IntersectionObserver reported within a screen of the viewport. A row it hasn't reported yet is in neither. */
+  private near = new Set<HTMLElement>();
+  private far = new WeakSet<HTMLElement>();
+  private observed = new Set<HTMLElement>();
+  /** `pos` holds where the rows were drawn when a drag ended (`flipDrop`), for the drop's draw to slide from. */
+  dropped = false;
+  private io: IntersectionObserver;
+  private ro: ResizeObserver;
+  paused = false;
+
+  constructor(private list: HTMLElement) {
+    this.io = new IntersectionObserver(
+      (entries) => {
+        const top = this.list.getBoundingClientRect().top;
+        for (const { target, isIntersecting } of entries) {
+          const el = target as HTMLElement;
+          if (isIntersecting) {
+            this.near.add(el);
+            this.far.delete(el);
+            if (!this.paused && el.isConnected) this.pos.set(el.dataset.flipId!, this.place(el, top));
+          } else {
+            this.near.delete(el);
+            this.far.add(el);
+            this.pos.delete(el.dataset.flipId!);
+          }
+        }
+      },
+      { root: scroller(list), rootMargin: "100% 0px" },
+    );
+    // A layout change that isn't a change of rows (the window resized, a title wrapping differently) moves rows
+    // without a slide: remember their new places, or the next change would slide them from the old ones.
+    this.ro = new ResizeObserver(() => {
+      if (!this.paused) this.remeasure();
+    });
+    this.ro.observe(list);
+    flippers.add(this);
+  }
+
+  dispose() {
+    this.io.disconnect();
+    this.ro.disconnect();
+    flippers.delete(this);
+  }
+
+  snapshot() {
+    const top = this.list.getBoundingClientRect().top;
+    this.pos = new Map();
+    for (const el of this.near) if (el.isConnected) this.pos.set(el.dataset.flipId!, el.getBoundingClientRect().top - top - this.offset(el));
+    this.dropped = true;
+  }
+
+  /** How far `el` is drawn from its place by its slide. */
+  private offset(el: HTMLElement): number {
+    const s = this.slides.get(el.dataset.flipId!);
+    if (!s || s.el !== el || s.anim.playState !== "running") return 0;
+    const t = getComputedStyle(el).transform;
+    return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42;
+  }
+
+  private place(el: HTMLElement, listTop: number): number {
+    return el.getBoundingClientRect().top - listTop - this.offset(el);
+  }
+
+  /** Measures the near rows' places again, without sliding anything. */
+  private remeasure() {
+    const top = this.list.getBoundingClientRect().top;
+    for (const el of this.near) if (el.isConnected) this.pos.set(el.dataset.flipId!, this.place(el, top));
+  }
+
+  /** After a change: slides each near row whose place moved from where it is drawn now; with `animate` false it only measures. */
+  update(editor: boolean, animate: boolean) {
+    const listTop = this.list.getBoundingClientRect().top;
+    const els = this.list.querySelectorAll<HTMLElement>("[data-flip-id]");
+    const first = this.ids === null;
+    const ids = new Set<string>();
+    const current = new Set<HTMLElement>();
+    const next = new Map<string, number>();
+    const running = new Map<string, number>();
+    const byId = new Map<string, HTMLElement>();
+    for (const el of els) {
+      const id = el.dataset.flipId!;
+      ids.add(id);
+      current.add(el);
+      if (!this.observed.has(el)) {
+        this.observed.add(el);
+        this.io.observe(el);
+      }
+      // A row the observer hasn't reported yet is new: measured, except at the first draw (the observer does it).
+      if (this.far.has(el) || (first && !this.near.has(el))) continue;
+      const vis = this.offset(el);
+      next.set(id, el.getBoundingClientRect().top - listTop - vis);
+      running.set(id, vis);
+      byId.set(id, el);
+    }
+    for (const el of this.observed)
+      if (!current.has(el)) {
+        this.observed.delete(el);
+        this.near.delete(el);
+        this.io.unobserve(el);
+      }
+
+    if (animate && this.ids !== null) {
+      const prevIds = this.ids;
+      const added = [...ids].some((id) => !prevIds.has(id));
+      const removed = !added && [...prevIds].some((id) => !ids.has(id));
+      const timing: Timing = editor
+        ? { duration: MOTION.editor, easing: MOTION.editorEase }
+        : { duration: added ? MOTION.appear : removed ? MOTION.disappear : MOTION.reorder, easing: MOTION.ease };
+      for (const [id, delta] of flipDeltas(this.pos, next, running)) {
+        const el = byId.get(id)!;
+        this.slides.get(id)?.anim.cancel();
+        this.slides.delete(id);
+        if (Math.abs(delta) < 1) continue;
+        const anim = el.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], timing);
+        this.slides.set(id, { el, anim });
+        anim.onfinish = () => {
+          if (this.slides.get(id)?.anim === anim) this.slides.delete(id);
+        };
+      }
+    }
+    for (const id of this.slides.keys()) if (!ids.has(id)) this.slides.delete(id);
+    this.pos = next;
+    this.ids = ids;
+    this.dropped = false;
+  }
+}
+
+/**
+ * Slides the rows (`[data-flip-id]` elements) inside `list` into place after each draw where `deps` or `editor`
+ * changed: each row within a screen of the viewport whose place moved slides from where it was drawn to its new place.
+ * The slide takes `MOTION.appear` when a row is new, else `MOTION.disappear` when one left, else `MOTION.reorder`; when
+ * `editor` changed (an editor opened or closed), the editor's timing, so the rows below follow its height.
+ * Nothing slides during a drag, nor with reduced motion.
+ */
+export function useFlip(list: RefObject<HTMLElement | null>, deps: readonly unknown[], editor: readonly unknown[] = []): void {
+  const dragging = useDragState().kind !== null;
+  const flipper = useRef<Flipper | null>(null);
+  const last = useRef<{ deps: readonly unknown[]; editor: readonly unknown[]; dragging: boolean } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const f = new Flipper(el);
+    flipper.current = f;
+    last.current = null;
+    return () => {
+      f.dispose();
+      flipper.current = null;
+    };
+  }, [list]);
+
+  // Every draw; only a change of `deps`, `editor` or the drag does something.
+  useLayoutEffect(() => {
+    const f = flipper.current;
+    if (!f) return;
+    const prev = last.current;
+    const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+    const editorChanged = prev !== null && !same(prev.editor, editor);
+    if (prev !== null && same(prev.deps, deps) && !editorChanged && prev.dragging === dragging) return;
+    last.current = { deps, editor, dragging };
+    f.paused = dragging;
+    if (dragging) return; // dnd-kit moves the rows; after the drop they slide on from where it left them (`flipDrop`)
+    f.update(editorChanged, prev !== null && (!prev.dragging || f.dropped) && !reducedMotion());
+  });
+}

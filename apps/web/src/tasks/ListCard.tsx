@@ -16,6 +16,7 @@ import { focusSidebar, requestFocus, useRestoreFocus } from "../keyboard/focus";
 import { type ListName, listId } from "../lib/listKey";
 import { keyMove } from "../lib/moves";
 import { ListMenu } from "../menus/ListMenu";
+import { useFlip } from "../motion/useFlip";
 import { clearOpenRequest, useOpenRequest, type OpenRequest } from "../reminders/openTask";
 import "../print.css";
 import { viewsLoaded } from "../state/EngineProvider";
@@ -129,6 +130,9 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
   const drag = useDragState();
   const now = new Date();
   const myOrder = !starred && summary?.sort === "MyOrder";
+  const rowsBox = useRef<HTMLElement | null>(null);
+  // Rows slide into place after a change; an editor opening or closing moves the rows below with its own timing.
+  useFlip(rowsBox, [open], [editing, left]);
 
   // A clicked reminder asks the card showing the task to open its editor (and scroll into view).
   const openRequest = useOpenRequest();
@@ -346,7 +350,7 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
         {addLabel}
       </ButtonBase>
       <SortableContext items={sortIds} strategy={verticalListSortingStrategy}>
-        <Box role="list" aria-label={`${title}, ${open.length} ${open.length === 1 ? "task" : "tasks"}`}>
+        <Box ref={rowsBox} role="list" aria-label={`${title}, ${open.length} ${open.length === 1 ? "task" : "tasks"}`}>
           {newEditors(null)}
           {open.map(renderNode)}
         </Box>

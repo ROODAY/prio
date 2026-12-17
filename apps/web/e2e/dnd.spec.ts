@@ -3,7 +3,7 @@ import type { Command } from "../src/core/generated/Command";
 import type { CommandOutput } from "../src/core/generated/CommandOutput";
 import type { ListView } from "../src/core/generated/ListView";
 import type { RepeatRule } from "../src/core/generated/RepeatRule";
-import { expect, openApp, test } from "./fixtures";
+import { expect, openApp, settle, test } from "./fixtures";
 
 // A wide window shows every card at full width, as these drags assume. The off-to-the-side test below sets its own
 // (narrow) size.
@@ -43,6 +43,7 @@ async function settled(target: Locator) {
 
 /** A mouse drag from a point inside `source` to a point inside `target`, offset by `dx`, in small steps. */
 async function drag(page: Page, source: Locator, target: Locator, opts: { dx?: number; yFrac?: number; sourceX?: number; over?: Locator | null } = {}) {
+  await settle(page); // rows still sliding after the setup aren't where the drop targets are
   const s = (await source.boundingBox())!;
   const t = (await target.boundingBox())!;
   const sx = s.x + (opts.sourceX ?? 150);
@@ -122,6 +123,7 @@ test("drag to a card scrolled off to the side moves list", async ({ freshPage: p
   const vw = page.viewportSize()!.width;
   expect((await errands.boundingBox())!.x + 150).toBeGreaterThan(vw);
   // Pick up M1 and carry it to the right edge; dnd-kit's autoscroll brings the last card into view.
+  await settle(page);
   const s = (await row(home, "M1").boundingBox())!;
   const sx = s.x + 150;
   const sy = s.y + s.height / 2;

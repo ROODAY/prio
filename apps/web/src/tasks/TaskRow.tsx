@@ -133,6 +133,7 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
       data-testid="task-row"
       data-depth={depth}
       data-task-id={item.id}
+      data-flip-id={item.id}
       data-focus-row={!done && actions ? "" : undefined}
       tabIndex={done ? undefined : actions && !tabStop ? -1 : 0}
       onFocus={(e) => {

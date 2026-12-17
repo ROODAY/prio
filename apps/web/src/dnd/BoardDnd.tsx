@@ -5,6 +5,7 @@ import type { ListKey } from "../core/generated/ListKey";
 import type { ListSummary } from "../core/generated/ListSummary";
 import type { ListView } from "../core/generated/ListView";
 import { listId } from "../lib/listKey";
+import { flipDrop } from "../motion/useFlip";
 import { useRun } from "../state/useRun";
 import { useSnack } from "../tasks/Snackbar";
 import { DragStateContext, IDLE, type DragState } from "./DragState";
@@ -47,6 +48,7 @@ export function BoardDnd({ views, lists, children }: Props) {
   };
 
   const onDragEnd = async (e: DragEndEvent) => {
+    flipDrop(); // before the drop is drawn
     setState(IDLE);
     const { active, over } = e;
     const a = active.data.current;
