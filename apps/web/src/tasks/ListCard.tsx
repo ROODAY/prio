@@ -21,6 +21,7 @@ import "../print.css";
 import { viewsLoaded } from "../state/EngineProvider";
 import { useRun } from "../state/useRun";
 import { CompletedSection } from "./CompletedSection";
+import { DateHeading } from "./DateHeading";
 import { EmptyState } from "./EmptyState";
 import { TaskEditor, type EditorValues, type SaveHow } from "./TaskEditor";
 import { type RowActions, TaskRow } from "./TaskRow";
@@ -306,6 +307,15 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
         />
       ));
 
+  const renderNode = (node: TaskNode, i: number) => (
+    <Box key={node.task.id}>
+      {node.heading !== null && <DateHeading heading={node.heading} now={now} tz={tz} />}
+      {renderTask(node.task, 0, node.subtasks.length, i === 0)}
+      {newEditors(node.task.id)}
+      {shown(node).map((s, j) => renderTask(s, 1, 0, j === 0))}
+    </Box>
+  );
+
   const empty = open.length === 0 ? (completed.length > 0 ? "done" : starred ? "starred" : "empty") : null;
 
   return (
@@ -338,13 +348,7 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
       <SortableContext items={sortIds} strategy={verticalListSortingStrategy}>
         <Box role="list" aria-label={`${title}, ${open.length} ${open.length === 1 ? "task" : "tasks"}`}>
           {newEditors(null)}
-          {open.map((node, i) => (
-            <Box key={node.task.id}>
-              {renderTask(node.task, 0, node.subtasks.length, i === 0)}
-              {newEditors(node.task.id)}
-              {shown(node).map((s, j) => renderTask(s, 1, 0, j === 0))}
-            </Box>
-          ))}
+          {open.map(renderNode)}
         </Box>
       </SortableContext>
       {empty && <EmptyState kind={empty} />}
