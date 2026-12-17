@@ -511,23 +511,18 @@ test("a starred task is held on Starred and in its list", async ({ freshPage: pa
 });
 
 test("repeating task: next occurrence appears only after the hold, where the date sort puts it", async ({ freshPage: page }) => {
+  // A fixed time and zone (the e2e-only `testNow` and `testTz`, as in behaviour.spec.ts), so it doesn't depend on the
+  // time of day: 2027-06-14 12:00 UTC.
+  const instant = Date.UTC(2027, 5, 14, 12, 0);
+  await page.clock.setFixedTime(new Date(instant));
   await openApp(page);
-  const ymd = (days: number) => page.evaluate((d) => {
-    const t = new Date();
-    t.setDate(t.getDate() + d);
-    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
-  }, days);
-  // Daily at 23:59, last due yesterday: the next occurrence is today at 23:59, so it shows in the list today.
-  const yesterdayLate = await page.evaluate(() => {
-    const t = new Date();
-    t.setDate(t.getDate() - 1);
-    t.setHours(23, 59, 0, 0);
-    return t.toISOString().replace(/\.\d+Z$/, "Z");
-  });
+  await page.evaluate((ms) => window.__velvet!.call({ op: "testNow", ms }), instant);
+  await page.evaluate(() => window.__velvet!.call({ op: "testTz", tz: "UTC" }));
+  // Daily at 23:59, last due yesterday: the next occurrence is today at 23:59, so it shows in the list at once.
   const daily: RepeatRule = { freq: "Daily", interval: 1, weekdays: [], monthly: null, end: "Never" };
-  await exec(page, { AddTask: { list: "MyTasks", parent: null, title: "Rep", details: "", when: { At: yesterdayLate }, deadline: null, starred: false, repeat: daily } });
-  for (const [title, days] of [["Now", 0], ["Later", 3]] as const)
-    await exec(page, { AddTask: { list: "MyTasks", parent: null, title, details: "", when: { AllDay: await ymd(days) }, deadline: null, starred: false, repeat: null } });
+  await exec(page, { AddTask: { list: "MyTasks", parent: null, title: "Rep", details: "", when: { At: "2027-06-13T23:59:00Z" }, deadline: null, starred: false, repeat: daily } });
+  for (const [title, day] of [["Now", "2027-06-14"], ["Later", "2027-06-17"]] as const)
+    await exec(page, { AddTask: { list: "MyTasks", parent: null, title, details: "", when: { AllDay: day }, deadline: null, starred: false, repeat: null } });
   await exec(page, { SetListSort: { list: "MyTasks", sort: "Date" } });
   await expect(rowTitles(card(page))).toHaveText(["Rep", "Now", "Later"]);
   await track(page);
@@ -549,6 +544,8 @@ test("repeating task: next occurrence appears only after the hold, where the dat
   const view = await page.evaluate(() => window.__velvet!.call<{ open: { task: { title: string } }[] }[]>({ op: "allTasks", keys: ["MyTasks"] }));
   expect(fs.at(-1)!.order).toEqual(view[0]!.open.map((n) => n.task.title));
   expect(fs.at(-1)!.held).toEqual([]);
+  await page.evaluate(() => window.__velvet!.call({ op: "testTz", tz: null }));
+  await page.evaluate(() => window.__velvet!.call({ op: "testNow", ms: null }));
 });
 
 test("completed by sync closes at once", async ({ freshPage: a }) => {

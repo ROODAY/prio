@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Heading } from "../core/generated/Heading";
 import type { TaskItem } from "../core/generated/TaskItem";
 import type { TaskNode } from "../core/generated/TaskNode";
-import { type Held, withHeld } from "./held";
+import { type Held, HeldStore, idsOf, withHeld } from "./held";
 
 const item = (id: string, parent: string | null = null): TaskItem => ({
   id,
@@ -89,5 +89,55 @@ describe("withHeld", () => {
     const out = withHeld(prev, next, held(["a", null]));
     expect(shape(out)).toEqual(["a✓", "b", "c"]);
     expect(out.map((n) => n.heading)).toEqual(["Today", null, "Tomorrow"]);
+  });
+});
+
+describe("HeldStore", () => {
+  afterEach(() => vi.useRealTimers());
+  const none: ReadonlyMap<string, Held> = new Map();
+
+  it("a hold at the click touches no card while the task is still in its list", () => {
+    const store = new HeldStore();
+    const rows = nodes("a", "b");
+    store.hold(item("b"), null);
+    expect(store.select(idsOf(rows), idsOf(rows), none).size).toBe(0);
+    // Once the list no longer has it, the card draws a copy.
+    expect([...store.select(idsOf(rows), idsOf(nodes("a")), none).keys()]).toEqual(["b"]);
+  });
+
+  it("returns the card's last selection when the same holds matter", () => {
+    const store = new HeldStore();
+    store.hold(item("b"), null);
+    const first = store.select(idsOf(nodes("a", "b")), idsOf(nodes("a")), none);
+    store.hold(item("elsewhere"), null);
+    expect(store.select(idsOf(nodes("a", "b")), idsOf(nodes("a")), first)).toBe(first);
+  });
+
+  it("ends the hold once an undone task is back, so a later delete brings no checked copy back", () => {
+    const store = new HeldStore();
+    const before = nodes("a", "b", "c");
+    store.hold(item("b"), null);
+    // Completed: the card draws the copy.
+    let held = store.select(idsOf(before), idsOf(nodes("a", "c")), none);
+    const rows = withHeld(before, nodes("a", "c"), held);
+    store.seen(held, idsOf(nodes("a", "c")));
+    // Undo: b is back in the list, and the card's draw ends its hold.
+    held = store.select(idsOf(rows), idsOf(before), held);
+    expect(withHeld(rows, before, held)).toBe(before);
+    store.seen(held, idsOf(before));
+    expect(store.get().has("b")).toBe(false);
+    // Deleted within what was left of the 500 ms: no copy.
+    const next = nodes("a", "c");
+    expect(withHeld(before, next, store.select(idsOf(before), idsOf(next), none))).toBe(next);
+  });
+
+  it("releases each hold 500 ms after its click", () => {
+    vi.useFakeTimers();
+    const store = new HeldStore();
+    store.hold(item("b"), null);
+    vi.advanceTimersByTime(499);
+    expect(store.get().has("b")).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(store.get().has("b")).toBe(false);
   });
 });

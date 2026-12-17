@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -16,8 +16,8 @@ import { focusSidebar, requestFocus, useRestoreFocus } from "../keyboard/focus";
 import { type ListName, listId } from "../lib/listKey";
 import { keyMove } from "../lib/moves";
 import { ListMenu } from "../menus/ListMenu";
-import { withHeld } from "../motion/held";
-import { useHeld } from "../motion/HeldProvider";
+import { type Held, idsOf, withHeld } from "../motion/held";
+import { useHeldStore } from "../motion/HeldProvider";
 import { useFlip } from "../motion/useFlip";
 import { clearOpenRequest, useOpenRequest, type OpenRequest } from "../reminders/openTask";
 import "../print.css";
@@ -136,16 +136,22 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
 
   // The rows drawn: `open` with the tasks just completed here kept in their places for a moment (`withHeld`), merged
   // with the rows drawn last time. `open` itself stays what the keyboard, the tab stop and the count go by.
-  const { held, lastRows } = useHeld();
-  const [merged, setMerged] = useState(() => ({ open, held, rows: withHeld(lastRows.get(cid) ?? [], open, held) }));
+  // Only the holds that touch this card's rows draw it again (`HeldStore.select`).
+  const store = useHeldStore();
+  const [merged, setMerged] = useState(() => ({ open, held: store.get(), rows: withHeld(store.lastRows.get(cid) ?? [], open, store.get()) }));
+  const prevIds = useMemo(() => idsOf(merged.rows), [merged.rows]);
+  const openIds = useMemo(() => idsOf(open), [open]);
+  const selected = useRef<ReadonlyMap<string, Held>>(merged.held);
+  const held = useSyncExternalStore(store.subscribe, () => (selected.current = store.select(prevIds, openIds, selected.current)));
   let rows = merged.rows;
   if (merged.open !== open || merged.held !== held) {
     rows = withHeld(merged.rows, open, held);
     setMerged({ open, held, rows });
   }
   useLayoutEffect(() => {
-    lastRows.set(cid, rows);
-  }, [lastRows, cid, rows]);
+    store.lastRows.set(cid, rows);
+    store.seen(held, openIds);
+  }, [store, cid, rows, held, openIds]);
   // The Completed section gets a held task when its row leaves.
   const done = useMemo(() => (held.size === 0 ? completed : completed.filter((c) => !held.has(c.id) && !(c.parent !== null && held.has(c.parent)))), [completed, held]);
 
