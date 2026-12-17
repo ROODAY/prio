@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type RefObject } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -287,13 +287,15 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
   // While a task is dragged its subtasks travel with it: they are hidden and not part of the sort.
   const dragged = drag.kind === "task" ? drag.activeId : null;
   const shown = (node: TaskNode) => (node.task.id === dragged ? [] : node.subtasks);
-  const sortIds = open.flatMap((n) => [n.task.id, ...shown(n).map((x) => x.id)]).filter((id) => !(editing?.kind === "edit" && editing.id === id));
+  const editingId = editing?.kind === "edit" ? editing.id : null;
+  // The same array while its ids are: a new one makes every row's `useSortable` draw again (a hold ending, an editor opening).
+  const sortIds = useMemo(() => open.flatMap((n) => [n.task.id, ...(n.task.id === dragged ? [] : n.subtasks.map((x) => x.id))]).filter((id) => id !== editingId), [open, dragged, editingId]);
 
   const renderTask = (item: TaskItem, depth: 0 | 1, subtaskCount: number, isFirst: boolean) => {
     if (editing?.kind === "edit" && editing.id === item.id)
       return <TaskEditor key={`edit-${item.id}`} initial={item} isSubtask={depth === 1} hasSubtasks={subtaskCount > 0 || completed.some((c) => c.parent === item.id)} now={now} tz={tz} onSave={(v, how, base) => saveEdit(item, v, base, how)} onCancel={() => setEditing(null)} />;
-    const row = (
-      <TaskRow
+    return (
+      <Row
         key={item.id}
         item={item}
         depth={depth}
@@ -305,15 +307,9 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
         canMoveTop={myOrder && !isFirst}
         tabStop={item.id === tabStopId}
         actions={actions}
-        held={item.completed}
+        card={starred ? null : cid}
+        draggable={myOrder}
       />
-    );
-    return starred ? (
-      row
-    ) : (
-      <SortableRow key={item.id} id={item.id} card={cid} depth={depth} draggable={myOrder} held={item.completed}>
-        {row}
-      </SortableRow>
     );
   };
 
@@ -383,5 +379,22 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
       {empty && <EmptyState kind={empty} />}
       <CompletedSection items={done} today={today} tz={tz} />
     </>
+  );
+});
+
+/**
+ * One row, sortable on a list's card (`card`). Memoised, so a card drawn again draws only the rows that changed (a hold
+ * ending draws none). A held copy (`withHeld`) isn't sortable: it is neither dragged nor dropped on, and its leaving
+ * doesn't change drag and drop's rows, which would draw every row of the board again.
+ */
+const Row = memo(function Row({ card, draggable, ...props }: Omit<ComponentProps<typeof TaskRow>, "held"> & { card: string | null; draggable: boolean }) {
+  const held = props.item.completed;
+  const row = <TaskRow {...props} held={held} />;
+  return card === null || held ? (
+    row
+  ) : (
+    <SortableRow id={props.item.id} card={card} depth={props.depth} draggable={draggable}>
+      {row}
+    </SortableRow>
   );
 });
