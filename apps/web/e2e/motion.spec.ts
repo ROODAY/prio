@@ -5,6 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { Command } from "../src/core/generated/Command";
 import type { CommandOutput } from "../src/core/generated/CommandOutput";
 import type { ListKey } from "../src/core/generated/ListKey";
+import type { RepeatRule } from "../src/core/generated/RepeatRule";
 import { expect, openApp, pairedDevice, settle, test } from "./fixtures";
 
 const exec = (page: Page, command: Command) => page.evaluate((c) => window.__velvet!.call<CommandOutput>({ op: "exec", command: c }), command);
@@ -26,9 +27,9 @@ const card = (page: Page, name = "My Tasks") => page.getByRole("region", { name 
 const rowTitles = (scope: Locator) => scope.getByTestId("task-title");
 const row = (scope: Locator, title: string) => scope.getByTestId("task-row").filter({ has: scope.page().getByTestId("task-title").filter({ hasText: new RegExp(`^${title}$`) }) });
 
-type Frame = { t: number; order: string[]; tops: Record<string, number> };
+type Frame = { t: number; order: string[]; tops: Record<string, number>; held: string[] };
 
-/** Records each animation frame: when, the rows' titles in page order, and each row's top on screen. */
+/** Records each animation frame: when, the rows' titles in page order, each row's top on screen, and which rows are completed copies kept for a moment (`held`). */
 async function track(page: Page) {
   await settle(page);
   await page.evaluate(() => {
@@ -38,15 +39,19 @@ async function track(page: Page) {
       if (!on) return;
       const tops: Record<string, number> = {};
       const order: string[] = [];
+      const held: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>("[role=list] [data-testid=task-row]")) {
         const title = el.querySelector("[data-testid=task-title]")!.textContent!;
         order.push(title);
         tops[title] = el.getBoundingClientRect().top;
+        if (el.getAttribute("aria-hidden") === "true") held.push(title);
       }
-      frames.push({ t: performance.now(), order, tops });
+      frames.push({ t: performance.now(), order, tops, held });
       requestAnimationFrame(look);
     };
     look();
+    // When the last pointer press was, on the frames' clock.
+    addEventListener("pointerdown", () => Object.assign(window, { __pressed: performance.now() }), { capture: true });
     Object.assign(window, { __frames: () => ((on = false), frames) });
   });
 }
@@ -366,4 +371,234 @@ test("the editor opens and closes with a 250 ms slide", async ({ freshPage: page
   expect(m.monotonic, m.tops.join(", ")).toBe(true);
   expect(m.between).toBeGreaterThanOrEqual(6);
   expect(m.doneIn).toBeLessThanOrEqual(400);
+});
+
+// A task completed here stays 500 ms from the click (its circle checked), then leaves and the gap closes.
+
+const circle = (scope: Locator, title: string) => row(scope, title).getByRole("button", { name: "Mark complete" });
+const pressedAt = (page: Page) => page.evaluate(() => (window as unknown as { __pressed: number }).__pressed);
+/** The index of the first frame from `from` on without `title`. */
+const goneAt = (fs: Frame[], title: string, from = 0) => fs.findIndex((f, i) => i >= from && !f.order.includes(title));
+const snack = (page: Page, text: string | RegExp) => page.getByTestId("snackbar").filter({ hasText: text });
+
+/** Collects console errors and page errors. */
+function errors(page: Page): string[] {
+  const out: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") out.push(m.text());
+  });
+  page.on("pageerror", (e) => out.push(e.message));
+  return out;
+}
+
+test("completed row stays 500 ms then the gap closes", async ({ freshPage: page }) => {
+  await openApp(page);
+  await addShown(page, ["A", "B", "C"]);
+  await track(page);
+  await circle(card(page), "B").click();
+  const at = await pressedAt(page);
+  const fs = await frames(page, 1000);
+  const gone = goneAt(fs, "B");
+  expect(gone, "B left").toBeGreaterThan(0);
+  const left = fs[gone]!.t - at;
+  // Kept from the click for the hold (a frame or two of slack either way), and shown as checked meanwhile.
+  expect(left).toBeGreaterThan(450);
+  expect(left).toBeLessThan(650);
+  const during = fs.filter((f) => f.t > at + 100 && f.t < at + 450);
+  expect(during.length).toBeGreaterThan(10);
+  for (const f of during) {
+    expect(f.order).toEqual(["A", "B", "C"]);
+    expect(f.held).toEqual(["B"]);
+  }
+  // Nothing moves until it leaves; then C slides up into its place over about 150 ms.
+  for (const t of ["A", "C"]) expect(new Set(fs.slice(0, gone).map((f) => f.tops[t])).size, t).toBe(1);
+  const c = motion(fs, "C", gone);
+  expect(c.to - c.from).toBeLessThan(-ROW + 1);
+  expect(c.monotonic, c.tops.join(", ")).toBe(true);
+  expect(c.between).toBeGreaterThanOrEqual(4);
+  expect(c.doneIn).toBeLessThanOrEqual(300);
+  await expect(page.getByRole("button", { name: /Completed \(1\)/ })).toBeVisible();
+});
+
+test("the Completed count changes when the row leaves", async ({ freshPage: page }) => {
+  await openApp(page);
+  await addShown(page, ["A", "B"]);
+  await settle(page);
+  await circle(card(page), "B").click();
+  await expect(card(page).locator("[data-testid=task-row][aria-hidden=true]")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Completed/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Completed \(1\)/ })).toBeVisible();
+  await expect(card(page).getByTestId("task-row")).toHaveCount(1);
+});
+
+test("rapid completes: each click lands on the row that was under it", async ({ freshPage: page }) => {
+  await openApp(page);
+  await addShown(page, ["A", "B", "C", "D"]);
+  await settle(page);
+  const boxes = [];
+  for (const t of ["A", "B", "C"]) boxes.push((await circle(card(page), t).boundingBox())!);
+  for (const b of boxes) {
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(100);
+  }
+  await expect(rowTitles(card(page))).toHaveText(["D"]);
+  await expect(page.getByRole("button", { name: /Completed \(3\)/ })).toBeVisible();
+});
+
+test("undo during hold brings the row back without a slide", async ({ freshPage: page }) => {
+  await openApp(page);
+  await addShown(page, ["A", "B", "C"]);
+  await track(page);
+  await circle(card(page), "B").click();
+  await snack(page, "Task completed").getByRole("button", { name: "Undo" }).click();
+  const at = await pressedAt(page);
+  await expect(circle(card(page), "B")).toBeVisible();
+  const fs = await frames(page, 900);
+  for (const f of fs) expect(f.order).toEqual(["A", "B", "C"]);
+  expect(fs.filter((f) => f.t > at + 100).every((f) => f.held.length === 0)).toBe(true);
+  for (const t of ["A", "B", "C"]) expect(largestStep(fs, t), t).toBe(0);
+});
+
+test("held task deleted by sync", async ({ freshPage: a }) => {
+  const errs = errors(a);
+  await openApp(a);
+  const ids = await addShown(a, ["A", "B", "C"]);
+  await sync(a);
+  const b = await pairedDevice(a);
+  try {
+    await exec(b, { DeleteTask: { id: ids.B! } });
+    await sync(b);
+    await track(a);
+    await circle(card(a), "B").click();
+    const at = await pressedAt(a);
+    await sync(a);
+    const fs = await frames(a, 1000);
+    for (const f of fs) expect(f.order.filter((t) => t === "B").length).toBeLessThanOrEqual(1);
+    const gone = goneAt(fs, "B");
+    expect(fs[gone]!.t - at).toBeGreaterThan(450);
+    expect(fs[gone]!.t - at).toBeLessThan(650);
+    expect(fs.at(-1)!.order).toEqual(["A", "C"]);
+    expect(errs).toEqual([]);
+  } finally {
+    await b.context().close();
+  }
+});
+
+test("a starred task is held on Starred and in its list", async ({ freshPage: page }) => {
+  await openApp(page);
+  await addShown(page, ["A", "S", "C"]);
+  await row(card(page), "S").getByRole("button", { name: "Star task" }).click();
+  const nav = page.getByRole("navigation", { name: "Sidebar" });
+  await nav.getByRole("link", { name: "Starred" }).click();
+  const starred = card(page, "Starred");
+  await expect(rowTitles(starred)).toHaveText(["S"]);
+  await track(page);
+  await circle(starred, "S").click();
+  const at = await pressedAt(page);
+  // Kept on Starred...
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll("[data-testid=task-row][aria-hidden=true]").length)).toBe(1);
+  await nav.getByRole("link", { name: "All tasks" }).click();
+  // ...and in its own list, when that shows within the hold.
+  await expect(rowTitles(card(page))).toHaveText(["A", "S", "C"]);
+  const fs = await frames(page, 1000);
+  const mine = fs.filter((f) => f.order.includes("A"));
+  expect(mine.length).toBeGreaterThan(0);
+  const gone = goneAt(fs, "S", fs.indexOf(mine[0]!));
+  expect(fs[gone]!.t - at).toBeGreaterThan(450);
+  expect(fs[gone]!.t - at).toBeLessThan(650);
+  for (const f of mine.filter((f) => f.order.includes("S"))) expect(f.held).toEqual(["S"]);
+  expect(fs.at(-1)!.order).toEqual(["A", "C"]);
+});
+
+test("repeating task: next occurrence appears only after the hold, where the date sort puts it", async ({ freshPage: page }) => {
+  await openApp(page);
+  const ymd = (days: number) => page.evaluate((d) => {
+    const t = new Date();
+    t.setDate(t.getDate() + d);
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  }, days);
+  // Daily at 23:59, last due yesterday: the next occurrence is today at 23:59, so it shows in the list today.
+  const yesterdayLate = await page.evaluate(() => {
+    const t = new Date();
+    t.setDate(t.getDate() - 1);
+    t.setHours(23, 59, 0, 0);
+    return t.toISOString().replace(/\.\d+Z$/, "Z");
+  });
+  const daily: RepeatRule = { freq: "Daily", interval: 1, weekdays: [], monthly: null, end: "Never" };
+  await exec(page, { AddTask: { list: "MyTasks", parent: null, title: "Rep", details: "", when: { At: yesterdayLate }, deadline: null, starred: false, repeat: daily } });
+  for (const [title, days] of [["Now", 0], ["Later", 3]] as const)
+    await exec(page, { AddTask: { list: "MyTasks", parent: null, title, details: "", when: { AllDay: await ymd(days) }, deadline: null, starred: false, repeat: null } });
+  await exec(page, { SetListSort: { list: "MyTasks", sort: "Date" } });
+  await expect(rowTitles(card(page))).toHaveText(["Rep", "Now", "Later"]);
+  await track(page);
+  await circle(card(page), "Rep").click();
+  const at = await pressedAt(page);
+  const fs = await frames(page, 1200);
+  // From the click until the copy leaves, the only "Rep" is the copy; the next occurrence shows after that.
+  const first = fs.findIndex((f) => f.held.includes("Rep"));
+  const last = fs.findLastIndex((f) => f.held.includes("Rep"));
+  expect(first).toBeGreaterThan(0);
+  for (const f of fs.slice(first, last + 1)) {
+    expect(f.order.filter((t) => t === "Rep").length).toBe(1);
+    expect(f.held).toEqual(["Rep"]);
+  }
+  expect(fs[last + 1]!.t - at).toBeGreaterThan(450);
+  const shows = fs.findIndex((f, i) => i > last && f.order.includes("Rep"));
+  expect(shows, JSON.stringify(fs.at(-1))).toBeGreaterThan(last);
+  // Where the core's date sort puts it.
+  const view = await page.evaluate(() => window.__velvet!.call<{ open: { task: { title: string } }[] }[]>({ op: "allTasks", keys: ["MyTasks"] }));
+  expect(fs.at(-1)!.order).toEqual(view[0]!.open.map((n) => n.task.title));
+  expect(fs.at(-1)!.held).toEqual([]);
+});
+
+test("completed by sync closes at once", async ({ freshPage: a }) => {
+  await openApp(a);
+  const ids = await addShown(a, ["A", "B", "C"]);
+  await sync(a);
+  const b = await pairedDevice(a);
+  try {
+    await exec(b, { Complete: { id: ids.B! } });
+    await sync(b);
+    await track(a);
+    await sync(a);
+    await expect(rowTitles(card(a))).toHaveText(["A", "C"]);
+    const fs = await frames(a);
+    expect(fs.every((f) => f.held.length === 0)).toBe(true);
+    const c = motion(fs, "C", goneAt(fs, "B"));
+    expect(c.to - c.from).toBeLessThan(-ROW + 1);
+    expect(c.between).toBeGreaterThanOrEqual(4);
+    expect(c.doneIn).toBeLessThanOrEqual(300);
+  } finally {
+    await b.context().close();
+  }
+});
+
+test("reduced motion: no hold", async ({ freshPage: page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openApp(page);
+  await addShown(page, ["A", "B", "C"]);
+  await track(page);
+  await circle(card(page), "B").click();
+  const at = await pressedAt(page);
+  await expect(rowTitles(card(page))).toHaveText(["A", "C"]);
+  const fs = await frames(page);
+  expect(fs.every((f) => f.held.length === 0)).toBe(true);
+  expect(fs[goneAt(fs, "B")]!.t - at).toBeLessThan(300);
+});
+
+test("completing with Space moves focus to the next row as before; the copy takes no focus", async ({ freshPage: page }) => {
+  await openApp(page);
+  const ids = await addShown(page, ["A", "B", "C"]);
+  await settle(page);
+  await row(card(page), "B").focus();
+  await page.keyboard.press(" ");
+  await expect(card(page).locator("[data-testid=task-row][aria-hidden=true]")).toHaveCount(1);
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("data-task-id") ?? null);
+  expect(await focused()).toBe(ids.C);
+  // Up from C skips the copy.
+  await page.keyboard.press("ArrowUp");
+  expect(await focused()).toBe(ids.A);
+  expect(await page.evaluate(() => document.querySelector("[data-testid=task-row][aria-hidden=true]")!.hasAttribute("inert"))).toBe(true);
+  await expect(card(page).getByTestId("task-row")).toHaveCount(2);
+  expect(await focused()).toBe(ids.A);
 });

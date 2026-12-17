@@ -16,6 +16,8 @@ import { focusSidebar, requestFocus, useRestoreFocus } from "../keyboard/focus";
 import { type ListName, listId } from "../lib/listKey";
 import { keyMove } from "../lib/moves";
 import { ListMenu } from "../menus/ListMenu";
+import { withHeld } from "../motion/held";
+import { useHeld } from "../motion/HeldProvider";
 import { useFlip } from "../motion/useFlip";
 import { clearOpenRequest, useOpenRequest, type OpenRequest } from "../reminders/openTask";
 import "../print.css";
@@ -131,8 +133,24 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
   const now = new Date();
   const myOrder = !starred && summary?.sort === "MyOrder";
   const rowsBox = useRef<HTMLElement | null>(null);
+
+  // The rows drawn: `open` with the tasks just completed here kept in their places for a moment (`withHeld`), merged
+  // with the rows drawn last time. `open` itself stays what the keyboard, the tab stop and the count go by.
+  const { held, lastRows } = useHeld();
+  const [merged, setMerged] = useState(() => ({ open, held, rows: withHeld(lastRows.get(cid) ?? [], open, held) }));
+  let rows = merged.rows;
+  if (merged.open !== open || merged.held !== held) {
+    rows = withHeld(merged.rows, open, held);
+    setMerged({ open, held, rows });
+  }
+  useLayoutEffect(() => {
+    lastRows.set(cid, rows);
+  }, [lastRows, cid, rows]);
+  // The Completed section gets a held task when its row leaves.
+  const done = useMemo(() => (held.size === 0 ? completed : completed.filter((c) => !held.has(c.id) && !(c.parent !== null && held.has(c.parent)))), [completed, held]);
+
   // Rows slide into place after a change; an editor opening or closing moves the rows below with its own timing.
-  useFlip(rowsBox, [open], [editing, left]);
+  useFlip(rowsBox, [rows], [editing, left]);
 
   // A clicked reminder asks the card showing the task to open its editor (and scroll into view).
   const openRequest = useOpenRequest();
@@ -281,12 +299,13 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
         canMoveTop={myOrder && !isFirst}
         tabStop={item.id === tabStopId}
         actions={actions}
+        held={item.completed}
       />
     );
     return starred ? (
       row
     ) : (
-      <SortableRow key={item.id} id={item.id} card={cid} depth={depth} draggable={myOrder}>
+      <SortableRow key={item.id} id={item.id} card={cid} depth={depth} draggable={myOrder} held={item.completed}>
         {row}
       </SortableRow>
     );
@@ -320,7 +339,7 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
     </Box>
   );
 
-  const empty = open.length === 0 ? (completed.length > 0 ? "done" : starred ? "starred" : "empty") : null;
+  const empty = rows.length === 0 ? (done.length > 0 ? "done" : starred ? "starred" : "empty") : null;
 
   return (
     <>
@@ -352,11 +371,11 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
       <SortableContext items={sortIds} strategy={verticalListSortingStrategy}>
         <Box ref={rowsBox} role="list" aria-label={`${title}, ${open.length} ${open.length === 1 ? "task" : "tasks"}`}>
           {newEditors(null)}
-          {open.map(renderNode)}
+          {rows.map(renderNode)}
         </Box>
       </SortableContext>
       {empty && <EmptyState kind={empty} />}
-      <CompletedSection items={completed} today={today} tz={tz} />
+      <CompletedSection items={done} today={today} tz={tz} />
     </>
   );
 });

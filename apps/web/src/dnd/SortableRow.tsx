@@ -4,14 +4,14 @@ import { CSS } from "@dnd-kit/utilities";
 import { Box } from "@mui/material";
 import { useRestoreFocus } from "../keyboard/focus";
 
-type Props = { id: string; card: string; depth: 0 | 1; /** Only in My order. */ draggable: boolean; children: ReactNode };
+type Props = { id: string; card: string; depth: 0 | 1; /** Only in My order. */ draggable: boolean; /** A completed row kept for a moment: neither dragged nor dropped on. */ held?: boolean; children: ReactNode };
 
 /** Makes a task row draggable (when the list is in My order) and droppable, and keeps its focus when it moves. */
-export function SortableRow({ id, card, depth, draggable, children }: Props) {
+export function SortableRow({ id, card, depth, draggable, held = false, children }: Props) {
   const { setNodeRef, transform, transition, listeners, isDragging, isOver } = useSortable({
     id,
     data: { type: "task", card, depth },
-    disabled: { draggable: !draggable, droppable: false },
+    disabled: { draggable: !draggable || held, droppable: held },
     // The rows' slides after a drop are `useFlip`'s (from where the drag left them); dnd-kit's own would add to them.
     animateLayoutChanges: () => false,
   });
@@ -25,7 +25,7 @@ export function SortableRow({ id, card, depth, draggable, children }: Props) {
   return (
     <Box
       ref={setRef}
-      {...(draggable ? listeners : {})}
+      {...(draggable && !held ? listeners : {})}
       data-dragging={isDragging ? "" : undefined}
       data-drop-over={isOver ? "" : undefined}
       sx={(t) => ({

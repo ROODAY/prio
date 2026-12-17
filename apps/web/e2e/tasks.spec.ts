@@ -458,6 +458,8 @@ test("Undo in the snackbar while an editor is open undoes the toast and keeps th
   await snack(page, "Task completed").getByRole("button", { name: "Undo" }).click();
   // The completion is undone; the editor was neither saved nor closed.
   await expect(rowTitles(c)).toHaveText(["Finished"]); // Other is in its editor, not a row
+  // The real row, not the completed copy kept for a moment.
+  await expect(row(c, "Finished").getByRole("button", { name: "Mark complete" })).toBeVisible();
   await expect(page.getByPlaceholder("Title")).toHaveValue("Other, unsaved");
   const view = await page.evaluate(() => window.__velvet!.call<{ open: { task: { title: string } }[] }>({ op: "listView", key: "MyTasks" }));
   expect(view.open.map((n) => n.task.title).sort()).toEqual(["Finished", "Other"]);

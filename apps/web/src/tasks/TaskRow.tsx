@@ -1,5 +1,6 @@
 import { memo, type KeyboardEvent, type MouseEvent } from "react";
 import { Box, ButtonBase, IconButton, Typography } from "@mui/material";
+import { keyframes } from "@mui/material/styles";
 import type { CommandOutput } from "../core/generated/CommandOutput";
 import type { TaskItem } from "../core/generated/TaskItem";
 import { Icon } from "../app/Icon";
@@ -7,7 +8,9 @@ import { neighbourRow, successorRow } from "../keyboard/focus";
 import { completedLabel } from "../lib/dateLabels";
 import type { ListName } from "../lib/listKey";
 import type { MoveAction } from "../lib/moves";
+import { MOTION } from "../lib/motion";
 import { TaskMenu } from "../menus/TaskMenu";
+import { useHold } from "../motion/HeldProvider";
 import { useRun } from "../state/useRun";
 import { DateChip, DeadlineChip, NextChip } from "./DateChip";
 import { useSnack } from "./Snackbar";
@@ -28,6 +31,11 @@ type Props = {
   tabStop?: boolean;
   /** Open rows only. */
   actions?: RowActions;
+  /**
+   * A copy of a task just completed here, kept in its place for a moment (`withHeld`): drawn as the open row with its
+   * circle checked, and it takes no clicks, keys or focus and is hidden from screen readers.
+   */
+  held?: boolean;
 };
 
 /** What a card does for its rows, each called with the row's task id. One object for all of them, the same on every draw. */
@@ -42,21 +50,28 @@ export type RowActions = {
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
+const checkIn = keyframes`from { transform: scale(0); } to { transform: scale(1); }`;
+
 /** One task. Memoised: only the rows a change touches are drawn again, so every prop must keep its identity between draws. */
-export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0, lists, canMoveTop = false, tabStop = false, actions }: Props) {
+export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0, lists, canMoveTop = false, tabStop = false, actions, held = false }: Props) {
   const run = useRun();
   const snack = useSnack();
+  const { hold, release } = useHold();
   const now = new Date();
-  const done = item.completed;
+  // A held copy keeps the open row's look (and height), only its circle is checked.
+  const done = item.completed && !held;
 
   const toggleDone = async () => {
-    if (done) {
+    if (item.completed) {
       if ((await run({ Uncomplete: { id: item.id } })) !== undefined) snack("Task marked uncompleted", { undo: true });
       return;
     }
+    // The row stays in its place for a moment from the click; its next occurrence, if it repeats, waits for it.
+    hold(item, null);
     const out = await run<CommandOutput>({ Complete: { id: item.id } });
-    if (out === undefined) return;
+    if (out === undefined) return release(item.id);
     const successor = typeof out === "object" && "Successor" in out ? out.Successor : null;
+    if (successor !== null) hold(item, successor);
     if (item.repeat && successor !== null) snack("Task completed and will reappear on its next scheduled day", { undo: true });
     else if (subtaskCount > 0) snack(`${1 + subtaskCount} tasks completed`, { undo: true });
     else snack("Task completed", { undo: true });
@@ -71,7 +86,7 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
 
   /** Task shortcuts, when the row itself (not a button or field inside it) has focus. */
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (done || !actions || e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
+    if (item.completed || !actions || e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
     const row = e.currentTarget;
     const act = (fn: () => void) => {
       e.preventDefault();
@@ -134,12 +149,14 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
       data-depth={depth}
       data-task-id={item.id}
       data-flip-id={item.id}
-      data-focus-row={!done && actions ? "" : undefined}
-      tabIndex={done ? undefined : actions && !tabStop ? -1 : 0}
+      data-focus-row={!item.completed && actions ? "" : undefined}
+      tabIndex={item.completed ? undefined : actions && !tabStop ? -1 : 0}
+      aria-hidden={held || undefined}
+      inert={held}
       onFocus={(e) => {
         if (e.target === e.currentTarget) actions?.focused(item.id);
       }}
-      onClick={done ? undefined : () => actions?.edit(item.id)}
+      onClick={item.completed ? undefined : () => actions?.edit(item.id)}
       onKeyDown={onKeyDown}
       sx={{
         display: "flex",
@@ -149,6 +166,7 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
         pr: 1,
         py: 0.75,
         cursor: done ? "default" : "pointer",
+        pointerEvents: held ? "none" : undefined,
         outline: "none",
         "&:hover, &:focus-visible": { bgcolor: "action.hover" },
         "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
@@ -168,13 +186,17 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
           flexShrink: 0,
           borderRadius: "50%",
           boxSizing: "border-box",
-          border: done ? "none" : "2px solid",
+          border: item.completed ? "none" : "2px solid",
           borderColor: "text.secondary",
           color: "primary.main",
           "&:hover .check": { opacity: 1 },
         }}
       >
-        {done ? <Icon name="check" size={20} /> : <Box className="check" sx={{ opacity: 0, display: "flex", color: "text.secondary" }}><Icon name="check" size={14} /></Box>}
+        {held ? (
+          <Box sx={{ display: "flex", animation: `${checkIn} ${MOTION.check}ms ${MOTION.ease}` }}>
+            <Icon name="check" size={20} />
+          </Box>
+        ) : done ? <Icon name="check" size={20} /> : <Box className="check" sx={{ opacity: 0, display: "flex", color: "text.secondary" }}><Icon name="check" size={14} /></Box>}
       </ButtonBase>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography
