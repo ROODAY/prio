@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../rust/api/types.dart';
+import '../../util/date_labels.dart';
 import '../../util/moves.dart';
 import '../common/run_command.dart';
 import '../common/undo_snackbar.dart';
@@ -33,6 +34,7 @@ class ReorderableTasks extends StatefulWidget {
     super.key,
     required this.listKey,
     required this.open,
+    required this.today,
     required this.enabled,
     required this.header,
     this.empty,
@@ -41,6 +43,9 @@ class ReorderableTasks extends StatefulWidget {
 
   final ListKeyDto listKey;
   final List<TaskNodeDto> open;
+
+  /// Today as YYYY-MM-DD, for the date headings' labels.
+  final String today;
   final bool enabled;
 
   /// The card's title row.
@@ -56,6 +61,16 @@ class ReorderableTasks extends StatefulWidget {
   State<ReorderableTasks> createState() => _ReorderableTasksState();
 }
 
+/// One row of the flat list: a date heading, or a task (or subtask).
+class _Row {
+  const _Row.heading(String this.heading) : task = null, isSub = false;
+  const _Row.task(TaskItemDto this.task, this.isSub) : heading = null;
+
+  final String? heading;
+  final TaskItemDto? task;
+  final bool isSub;
+}
+
 /// Distance from the top/bottom edge where dragging starts to scroll, and the
 /// top speed (dp per second) right at the edge.
 const _edge = 72.0;
@@ -68,7 +83,7 @@ class _ReorderableTasksState extends State<ReorderableTasks>
   final _scroll = ScrollController();
 
   // The open tasks flattened in display order (rebuilt when [open] changes).
-  late List<(TaskItemDto, bool)> _flat;
+  late List<_Row> _flat;
   late List<DropRow> _drop;
 
   Ticker? _ticker;
@@ -106,10 +121,18 @@ class _ReorderableTasksState extends State<ReorderableTasks>
   void _flatten() {
     _flat = [
       for (final n in widget.open) ...[
-        (n.task, false),
-        for (final sub in n.subtasks) (sub, true),
+        if (n.heading != null)
+          _Row.heading(headingLabel(n.heading!, widget.today)),
+        _Row.task(n.task, false),
+        for (final sub in n.subtasks) _Row.task(sub, true),
       ],
     ];
+    // Headings only come with the Date and Deadline sorts, which cannot be
+    // dragged, so the drag code never sees them.
+    assert(
+      !widget.enabled || widget.open.every((n) => n.heading == null),
+      'headings in a reorderable list',
+    );
     _drop = flatRows(widget.open);
     final ids = {for (final r in _drop) r.id};
     _keys.removeWhere((id, _) => !ids.contains(id));
@@ -118,7 +141,9 @@ class _ReorderableTasksState extends State<ReorderableTasks>
   @override
   void didUpdateWidget(ReorderableTasks old) {
     super.didUpdateWidget(old);
-    if (!identical(old.open, widget.open)) _flatten();
+    if (!identical(old.open, widget.open) || old.today != widget.today) {
+      _flatten();
+    }
     final a = _active;
     if (a != null && (!widget.enabled || !_drop.any((r) => r.id == a))) {
       _clear();
@@ -353,6 +378,30 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     );
   }
 
+  Widget _headingRow(String label, Color card) {
+    final s = Theme.of(context).colorScheme;
+    final color = switch (label) {
+      'Past' => s.error,
+      'Today' => s.primary,
+      _ => s.onSurfaceVariant,
+    };
+    return Material(
+      key: ValueKey('heading:$label'),
+      color: card,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(24, 12, 12, 4),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _slot(TaskItemDto t, bool isSub, Color card) {
     final lifted = _active == t.id;
     final row = TaskRow(t, isSubtask: isSub);
@@ -380,7 +429,7 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     TaskItemDto? lifted;
     if (active != null) {
       for (final r in _flat) {
-        if (r.$1.id == active) lifted = r.$1;
+        if (r.task?.id == active) lifted = r.task;
       }
     }
     final noRows = _flat.isEmpty;
@@ -416,8 +465,13 @@ class _ReorderableTasksState extends State<ReorderableTasks>
                     else
                       SliverList.builder(
                         itemCount: _flat.length,
-                        itemBuilder: (context, i) =>
-                            _slot(_flat[i].$1, _flat[i].$2, card),
+                        itemBuilder: (context, i) {
+                          final r = _flat[i];
+                          final h = r.heading;
+                          return h != null
+                              ? _headingRow(h, card)
+                              : _slot(r.task!, r.isSub, card);
+                        },
                       ),
                     SliverToBoxAdapter(
                       child: Material(

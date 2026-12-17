@@ -37,6 +37,7 @@ class ListPage extends StatelessWidget {
         final tasks = ReorderableTasks(
           listKey: listKey,
           open: view.open,
+          today: scope.views.today,
           enabled: view.list.sort == SortModeDto.myOrder,
           header: _CardHeader(
             title: view.list.name,
