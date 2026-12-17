@@ -7,6 +7,7 @@ import '../scope.dart';
 import '../theme.dart';
 import 'completed_section.dart';
 import 'empty_state.dart';
+import 'flip.dart';
 import 'reorderable_tasks.dart';
 import 'task_row.dart';
 
@@ -75,6 +76,10 @@ class ListPage extends StatelessWidget {
   }
 }
 
+/// The ids of each fetched Starred list: the same list object for the same
+/// fetch, since a new one is a change to slide (see [FlipScope]).
+final _starredIds = Expando<List<Object>>();
+
 /// The Starred tab: starred tasks across lists, flat, in the engine's order.
 class StarredPage extends StatelessWidget {
   const StarredPage({super.key});
@@ -86,21 +91,31 @@ class StarredPage extends StatelessWidget {
       listenable: Listenable.merge([scope.views, scope.sync]),
       builder: (context, _) {
         final tasks = scope.views.starred;
-        final page = _PageScroll(
-          card: _ListCard(
-            title: 'Starred',
-            // The engine has one fixed order for starred tasks and no command
-            // to change it, so there is no sort button here.
-            children: tasks.isEmpty
-                ? const [
-                    EmptyState(
-                      icon: Icons.star_border,
-                      title: 'No starred tasks',
-                      body:
-                          'Mark important tasks with a star so you can easily find them here',
-                    ),
-                  ]
-                : [for (final t in tasks) TaskRow(t, key: ValueKey(t.id))],
+        final page = FlipScope(
+          ids: _starredIds[tasks] ??= [for (final t in tasks) t.id],
+          child: _PageScroll(
+            card: _ListCard(
+              title: 'Starred',
+              // The engine has one fixed order for starred tasks and no command
+              // to change it, so there is no sort button here.
+              children: tasks.isEmpty
+                  ? const [
+                      EmptyState(
+                        icon: Icons.star_border,
+                        title: 'No starred tasks',
+                        body:
+                            'Mark important tasks with a star so you can easily find them here',
+                      ),
+                    ]
+                  : [
+                      for (final t in tasks)
+                        FlipBox(
+                          key: ValueKey(t.id),
+                          flipKey: t.id,
+                          child: TaskRow(t),
+                        ),
+                    ],
+            ),
           ),
         );
         // Pull down to sync, on a synced device only.

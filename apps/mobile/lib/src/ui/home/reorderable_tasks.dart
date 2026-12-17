@@ -10,6 +10,7 @@ import '../common/undo_snackbar.dart';
 import '../error_text.dart';
 import '../scope.dart';
 import '../theme.dart';
+import 'flip.dart';
 import 'task_row.dart';
 
 /// A list's card (header, open tasks, then the completed card), as one lazy
@@ -69,6 +70,9 @@ class _Row {
   final String? heading;
   final TaskItemDto? task;
   final bool isSub;
+
+  /// The row's key in the list: its task id, or `heading:<label>`.
+  String get key => heading != null ? 'heading:$heading' : task!.id;
 }
 
 /// Distance from the top/bottom edge where dragging starts to scroll, and the
@@ -81,9 +85,14 @@ class _ReorderableTasksState extends State<ReorderableTasks>
   final _stack = GlobalKey();
   final _keys = <String, GlobalKey>{};
   final _scroll = ScrollController();
+  final _flip = GlobalKey<FlipScopeState>();
 
   // The open tasks flattened in display order (rebuilt when [open] changes).
   late List<_Row> _flat;
+
+  /// Each row's key ([_Row.key]) in [_flat] order, and its index there.
+  late List<Object> _ids;
+  late Map<Object, int> _index;
   late List<DropRow> _drop;
 
   Ticker? _ticker;
@@ -133,6 +142,8 @@ class _ReorderableTasksState extends State<ReorderableTasks>
       !widget.enabled || widget.open.every((n) => n.heading == null),
       'headings in a reorderable list',
     );
+    _ids = [for (final r in _flat) r.key];
+    _index = {for (var i = 0; i < _ids.length; i++) _ids[i]: i};
     _drop = flatRows(widget.open);
     final ids = {for (final r in _drop) r.id};
     _keys.removeWhere((id, _) => !ids.contains(id));
@@ -366,6 +377,8 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     final messenger = ScaffoldMessenger.of(context);
     setState(_clear);
     if (to == null) return;
+    // It lands where it was dropped; only the rows around it slide.
+    _flip.currentState?.jump(id);
     await runCommand(
       scope,
       CommandDto.moveTask(id: id, to: to),
@@ -386,7 +399,6 @@ class _ReorderableTasksState extends State<ReorderableTasks>
       _ => s.onSurfaceVariant,
     };
     return Material(
-      key: ValueKey('heading:$label'),
       color: card,
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(24, 12, 12, 4),
@@ -420,6 +432,18 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     return KeyedSubtree(key: _keyOf(t.id), child: child);
   }
 
+  /// A row of the list, sliding into place after a change (see [FlipScope]).
+  Widget _flipRow(_Row r, Widget child) {
+    final key = r.key;
+    // Each row paints into its own layer, as the list's would, so a slide
+    // only moves the layer.
+    return FlipBox(
+      key: ValueKey(key),
+      flipKey: key,
+      child: RepaintBoundary(child: child),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
@@ -442,54 +466,70 @@ class _ReorderableTasksState extends State<ReorderableTasks>
         key: _stack,
         fit: StackFit.expand,
         children: [
-          CustomScrollView(
-            controller: _scroll,
-            // A short list still takes the pull that refreshes it.
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(8, 12, 8, 96),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Material(
-                        color: card,
-                        borderRadius: const BorderRadius.vertical(top: radius),
-                        child: widget.header,
-                      ),
-                    ),
-                    if (noRows && widget.empty != null)
+          FlipScope(
+            key: _flip,
+            ids: _ids,
+            // The lifted row is drawn on its own; the rows wait for the drop.
+            enabled: active == null,
+            child: CustomScrollView(
+              controller: _scroll,
+              // A short list still takes the pull that refreshes it.
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 96),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
                       SliverToBoxAdapter(
-                        child: Material(color: card, child: widget.empty),
-                      )
-                    else
-                      SliverList.builder(
-                        itemCount: _flat.length,
-                        itemBuilder: (context, i) {
-                          final r = _flat[i];
-                          final h = r.heading;
-                          return h != null
-                              ? _headingRow(h, card)
-                              : _slot(r.task!, r.isSub, card);
-                        },
-                      ),
-                    SliverToBoxAdapter(
-                      child: Material(
-                        color: card,
-                        borderRadius: const BorderRadius.vertical(
-                          bottom: radius,
+                        child: Material(
+                          color: card,
+                          borderRadius: const BorderRadius.vertical(
+                            top: radius,
+                          ),
+                          child: widget.header,
                         ),
-                        child: const SizedBox(height: 12),
                       ),
-                    ),
-                    if (widget.completed != null) ...[
-                      const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                      SliverToBoxAdapter(child: widget.completed),
+                      if (noRows && widget.empty != null)
+                        SliverToBoxAdapter(
+                          child: Material(color: card, child: widget.empty),
+                        )
+                      else
+                        SliverList.builder(
+                          itemCount: _flat.length,
+                          // Row state follows the row's key when rows move.
+                          findChildIndexCallback: (k) =>
+                              k is ValueKey ? _index[k.value] : null,
+                          // [_flipRow] adds them, below the [FlipBox].
+                          addRepaintBoundaries: false,
+                          itemBuilder: (context, i) {
+                            final r = _flat[i];
+                            final h = r.heading;
+                            return _flipRow(
+                              r,
+                              h != null
+                                  ? _headingRow(h, card)
+                                  : _slot(r.task!, r.isSub, card),
+                            );
+                          },
+                        ),
+                      SliverToBoxAdapter(
+                        child: Material(
+                          color: card,
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: radius,
+                          ),
+                          child: const SizedBox(height: 12),
+                        ),
+                      ),
+                      if (widget.completed != null) ...[
+                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                        SliverToBoxAdapter(child: widget.completed),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (lifted != null && _lineY != null)
             Positioned(
