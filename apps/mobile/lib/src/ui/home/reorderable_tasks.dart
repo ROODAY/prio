@@ -10,7 +10,9 @@ import '../common/undo_snackbar.dart';
 import '../error_text.dart';
 import '../scope.dart';
 import '../theme.dart';
+import 'completed_section.dart';
 import 'flip.dart';
+import 'held.dart';
 import 'task_row.dart';
 
 /// A list's card (header, open tasks, then the completed card), as one lazy
@@ -39,7 +41,7 @@ class ReorderableTasks extends StatefulWidget {
     required this.enabled,
     required this.header,
     this.empty,
-    this.completed,
+    this.completed = const [],
   });
 
   final ListKeyDto listKey;
@@ -55,21 +57,28 @@ class ReorderableTasks extends StatefulWidget {
   /// Shown in the card instead of rows when there are no open tasks.
   final Widget? empty;
 
-  /// The Completed card, below the list card.
-  final Widget? completed;
+  /// The completed tasks, in the Completed card below the list card (none:
+  /// no card). A task held in the list joins it when its row goes.
+  final List<TaskItemDto> completed;
 
   @override
   State<ReorderableTasks> createState() => _ReorderableTasksState();
 }
 
-/// One row of the flat list: a date heading, or a task (or subtask).
+/// One row of the flat list: a date heading, or a task (or subtask), which
+/// may be a held copy (see [HeldRows]).
 class _Row {
-  const _Row.heading(String this.heading) : task = null, isSub = false;
-  const _Row.task(TaskItemDto this.task, this.isSub) : heading = null;
+  const _Row.heading(String this.heading)
+    : task = null,
+      isSub = false,
+      held = false;
+  const _Row.task(TaskItemDto this.task, this.isSub, this.held)
+    : heading = null;
 
   final String? heading;
   final TaskItemDto? task;
   final bool isSub;
+  final bool held;
 
   /// The row's key in the list: its task id, or `heading:<label>`.
   String get key => heading != null ? 'heading:$heading' : task!.id;
@@ -86,6 +95,10 @@ class _ReorderableTasksState extends State<ReorderableTasks>
   final _keys = <String, GlobalKey>{};
   final _scroll = ScrollController();
   final _flip = GlobalKey<FlipScopeState>();
+
+  /// The open tasks with the held copies; [_rows] is what is drawn.
+  HeldRows? _held;
+  List<TaskNodeDto> _rows = const [];
 
   // The open tasks flattened in display order (rebuilt when [open] changes).
   late List<_Row> _flat;
@@ -122,18 +135,35 @@ class _ReorderableTasksState extends State<ReorderableTasks>
   GlobalKey _keyOf(String id) => _keys.putIfAbsent(id, GlobalKey.new);
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final c = VelvetScope.of(context).held;
+    if (identical(_held?.controller, c)) return;
+    _held?.controller.removeListener(_heldChanged);
+    _held = HeldRows(c);
+    c.addListener(_heldChanged);
+    _merge();
+  }
+
+  /// A hold started or ended: redrawn only when it touches this list.
+  void _heldChanged() {
+    if (_held!.touched) setState(_merge);
+  }
+
+  void _merge() {
+    _rows = _held!.update(widget.open);
     _flatten();
   }
 
   void _flatten() {
+    final copies = _held!.copies;
     _flat = [
-      for (final n in widget.open) ...[
+      for (final n in _rows) ...[
         if (n.heading != null)
           _Row.heading(headingLabel(n.heading!, widget.today)),
-        _Row.task(n.task, false),
-        for (final sub in n.subtasks) _Row.task(sub, true),
+        _Row.task(n.task, false, copies.contains(n.task.id)),
+        for (final sub in n.subtasks)
+          _Row.task(sub, true, copies.contains(sub.id)),
       ],
     ];
     // Headings only come with the Date and Deadline sorts, which cannot be
@@ -144,8 +174,9 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     );
     _ids = [for (final r in _flat) r.key];
     _index = {for (var i = 0; i < _ids.length; i++) _ids[i]: i};
+    // Held copies are neither dragged nor dropped on.
     _drop = flatRows(widget.open);
-    final ids = {for (final r in _drop) r.id};
+    final ids = {for (final r in _flat) r.task?.id};
     _keys.removeWhere((id, _) => !ids.contains(id));
   }
 
@@ -153,7 +184,7 @@ class _ReorderableTasksState extends State<ReorderableTasks>
   void didUpdateWidget(ReorderableTasks old) {
     super.didUpdateWidget(old);
     if (!identical(old.open, widget.open) || old.today != widget.today) {
-      _flatten();
+      _merge();
     }
     final a = _active;
     if (a != null && (!widget.enabled || !_drop.any((r) => r.id == a))) {
@@ -163,6 +194,7 @@ class _ReorderableTasksState extends State<ReorderableTasks>
 
   @override
   void dispose() {
+    _held?.controller.removeListener(_heldChanged);
     _ticker?.dispose();
     _scroll.dispose();
     super.dispose();
@@ -414,9 +446,9 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     );
   }
 
-  Widget _slot(TaskItemDto t, bool isSub, Color card) {
+  Widget _slot(TaskItemDto t, bool isSub, bool held, Color card) {
     final lifted = _active == t.id;
-    final row = TaskRow(t, isSubtask: isSub);
+    final row = TaskRow(t, isSubtask: isSub, held: held);
     Widget child = Material(
       color: card,
       // The lifted copy is drawn on top; its slot keeps the space.
@@ -425,7 +457,9 @@ class _ReorderableTasksState extends State<ReorderableTasks>
     if (widget.enabled) {
       child = GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onLongPressStart: (d) => _start(t.id, isSub, d.globalPosition),
+        onLongPressStart: held
+            ? null
+            : (d) => _start(t.id, isSub, d.globalPosition),
         child: child,
       );
     }
@@ -457,6 +491,14 @@ class _ReorderableTasksState extends State<ReorderableTasks>
       }
     }
     final noRows = _flat.isEmpty;
+    // A held task counts as completed once its row goes.
+    final copies = _held!.copies;
+    final completed = copies.isEmpty
+        ? widget.completed
+        : [
+            for (final t in widget.completed)
+              if (!copies.contains(t.id)) t,
+          ];
     return Listener(
       onPointerDown: _onDown,
       onPointerMove: _onMove,
@@ -508,7 +550,7 @@ class _ReorderableTasksState extends State<ReorderableTasks>
                               r,
                               h != null
                                   ? _headingRow(h, card)
-                                  : _slot(r.task!, r.isSub, card),
+                                  : _slot(r.task!, r.isSub, r.held, card),
                             );
                           },
                         ),
@@ -521,9 +563,11 @@ class _ReorderableTasksState extends State<ReorderableTasks>
                           child: const SizedBox(height: 12),
                         ),
                       ),
-                      if (widget.completed != null) ...[
+                      if (completed.isNotEmpty) ...[
                         const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                        SliverToBoxAdapter(child: widget.completed),
+                        SliverToBoxAdapter(
+                          child: CompletedSection(tasks: completed),
+                        ),
                       ],
                     ],
                   ),

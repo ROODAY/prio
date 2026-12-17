@@ -432,4 +432,311 @@ void main() {
     expect(_top(tester, 'Task 1'), lessThan(_top(tester, 'Task 0')));
     expect(tester.binding.transientCallbackCount, 0);
   });
+
+  group('a completed row stays 500 ms', () {
+    /// [title]'s row in the list.
+    Finder rowOf(String title) => find.byKey(ValueKey(title));
+
+    /// [title]'s row shows the check (a held copy) rather than the circle.
+    bool checked(WidgetTester tester, String title) => find
+        .descendant(of: rowOf(title), matching: find.byIcon(Icons.check))
+        .evaluate()
+        .isNotEmpty;
+
+    Future<void> complete(WidgetTester tester, String title) => tester.tap(
+      find.descendant(
+        of: rowOf(title),
+        matching: find.byIcon(Icons.radio_button_unchecked),
+      ),
+    );
+
+    testWidgets('completed row stays 500 ms then the gap closes', (
+      tester,
+    ) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      final bravo = _top(tester, 'Bravo');
+      final charlie = _top(tester, 'Charlie');
+      engine.views[_mine] = view(
+        _summary(),
+        open: [node(item('Alpha')), node(item('Charlie'))],
+        completed: [item('Bravo', completed: true, completedAt: 0)],
+      );
+
+      final semantics = tester.ensureSemantics();
+      await complete(tester, 'Bravo');
+      await tester.pump();
+      expect(engine.commands.single, const CommandDto.complete(id: 'Bravo'));
+      // 496 ms: the row stays where it was, with the check; nothing moves.
+      for (var t = 0; t < 31; t++) {
+        await tester.pump(_frame);
+        expect(_top(tester, 'Bravo'), closeTo(bravo, 0.5), reason: 'at $t');
+        expect(_top(tester, 'Charlie'), closeTo(charlie, 0.5));
+        expect(checked(tester, 'Bravo'), isTrue);
+        expect(find.text('Completed (1)'), findsNothing);
+      }
+      // The copy takes no taps and isn't read out.
+      expect(find.semantics.byLabel(RegExp('^Mark complete')), findsExactly(2));
+      expect(find.semantics.byLabel(RegExp('Bravo')), findsNothing);
+      await tester.tap(find.text('Bravo'), warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('Mark completed'), findsNothing);
+      expect(engine.commands, hasLength(1));
+      semantics.dispose();
+
+      // At 500 ms it goes, and the rows below slide up over 150 ms.
+      await tester.pump(_frame);
+      expect(find.text('Bravo'), findsNothing);
+      expect(find.text('Completed (1)'), findsOneWidget);
+      _expectSlide(
+        await _samples(tester, 'Charlie'),
+        from: charlie,
+        to: bravo,
+        movingAt: _short.movingAt,
+        doneBy: _short.doneBy,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('rapid completes', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie', 'Delta']);
+      await pumpVelvet(tester, engine);
+      final alpha = _top(tester, 'Alpha');
+      final tops = {
+        for (final t in ['Alpha', 'Bravo', 'Charlie']) t: _top(tester, t),
+      };
+      const step = Duration(milliseconds: 100);
+      _show(engine, ['Bravo', 'Charlie', 'Delta']);
+      await complete(tester, 'Alpha');
+      await tester.pump(step);
+      _show(engine, ['Charlie', 'Delta']);
+      await complete(tester, 'Bravo');
+      await tester.pump(step);
+      _show(engine, ['Delta']);
+      await complete(tester, 'Charlie');
+      expect(engine.commands.whereType<CommandDto_Complete>(), hasLength(3));
+
+      // Each stays for its own 500 ms (sliding up as the ones above go).
+      void at(int ms, List<String> shown) {
+        for (final t in tops.keys) {
+          if (shown.contains(t)) {
+            expect(checked(tester, t), isTrue, reason: '$t $ms');
+          } else {
+            expect(find.text(t), findsNothing, reason: '$t at $ms');
+          }
+        }
+      }
+
+      await tester.pump(const Duration(milliseconds: 290)); // 490
+      at(490, ['Alpha', 'Bravo', 'Charlie']);
+      for (final t in tops.keys) {
+        expect(_top(tester, t), closeTo(tops[t]!, 0.5), reason: t);
+      }
+      await tester.pump(const Duration(milliseconds: 20)); // 510
+      at(510, ['Bravo', 'Charlie']);
+      await tester.pump(const Duration(milliseconds: 80)); // 590
+      at(590, ['Bravo', 'Charlie']);
+      await tester.pump(const Duration(milliseconds: 20)); // 610
+      at(610, ['Charlie']);
+      await tester.pump(const Duration(milliseconds: 100)); // 710
+      at(710, []);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(_top(tester, 'Delta'), closeTo(alpha, 0.5));
+    });
+
+    testWidgets('undo during hold brings the row back without a slide', (
+      tester,
+    ) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      final bravo = _top(tester, 'Bravo');
+      final charlie = _top(tester, 'Charlie');
+      _show(engine, ['Alpha', 'Charlie']);
+      await complete(tester, 'Bravo');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(checked(tester, 'Bravo'), isTrue);
+
+      _show(engine, ['Alpha', 'Bravo', 'Charlie']);
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(engine.commands.last, const CommandDto.undo());
+      // Every frame from the undo on: the rows stay put, and Bravo is the
+      // real row again (once its check has gone).
+      for (var t = 0; t < 30; t++) {
+        expect(_top(tester, 'Bravo'), closeTo(bravo, 0.5), reason: 'at $t');
+        expect(_top(tester, 'Charlie'), closeTo(charlie, 0.5));
+        expect(find.text('Bravo'), findsOneWidget);
+        await tester.pump(_frame);
+      }
+      expect(checked(tester, 'Bravo'), isFalse);
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      expect(find.semantics.byLabel(RegExp('^Mark complete')), findsExactly(3));
+      semantics.dispose();
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('after an undo, a delete within the 500 ms brings no checked '
+        'copy back', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      final app = await pumpVelvet(tester, engine);
+      _show(engine, ['Alpha', 'Charlie']);
+      await complete(tester, 'Bravo');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // The undo lands (here by a refresh, as Undo's would).
+      _show(engine, ['Alpha', 'Bravo', 'Charlie']);
+      app.views.refresh();
+      await tester.pump();
+      await tester.pump(_frame);
+      // Deleted on another device at 150 ms.
+      _show(engine, ['Alpha', 'Charlie']);
+      engine.emitChange(2);
+      await tester.pump();
+      expect(find.text('Bravo'), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('held task deleted by sync', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      final bravo = _top(tester, 'Bravo');
+      _show(engine, ['Alpha', 'Charlie']);
+      await complete(tester, 'Bravo');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Another device deleted Bravo and added Delta, mid-hold.
+      _show(engine, ['Alpha', 'Charlie', 'Delta']);
+      engine.emitChange(2);
+      await tester.pump();
+      for (var ms = 100; ms < 496; ms += 16) {
+        expect(find.text('Bravo'), findsOneWidget, reason: 'at $ms');
+        expect(_top(tester, 'Bravo'), closeTo(bravo, 0.5));
+        await tester.pump(_frame);
+      }
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Bravo'), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(_top(tester, 'Charlie'), closeTo(bravo, 0.5));
+      expect(find.text('Delta'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('repeating task: next occurrence appears after the hold', (
+      tester,
+    ) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie'])
+        ..execResult = const CommandOutputDto.successor('Bravo 2');
+      await pumpVelvet(tester, engine);
+      final bravo = _top(tester, 'Bravo');
+      _show(engine, ['Alpha', 'Charlie', 'Bravo 2']);
+      await complete(tester, 'Bravo');
+      await tester.pump();
+      for (var t = 0; t < 31; t++) {
+        expect(find.text('Bravo 2'), findsNothing, reason: 'at $t');
+        expect(_top(tester, 'Bravo'), closeTo(bravo, 0.5));
+        await tester.pump(_frame);
+      }
+      await tester.pump(_frame);
+      expect(find.text('Bravo'), findsNothing);
+      expect(find.text('Bravo 2'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('a starred task is held on Starred', (tester) async {
+      final engine = _engine(['Alpha'])
+        ..starredResult = [
+          item('Star A', starred: true),
+          item('Star B', starred: true),
+          item('Star C', starred: true),
+        ];
+      await pumpVelvet(tester, engine);
+      await tester.tap(find.byIcon(Icons.star).first);
+      await tester.pumpAndSettle();
+      final b = _top(tester, 'Star B');
+      engine.starredResult = [
+        item('Star A', starred: true),
+        item('Star C', starred: true),
+      ];
+      await complete(tester, 'Star B');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 480));
+      expect(_top(tester, 'Star B'), closeTo(b, 0.5));
+      expect(checked(tester, 'Star B'), isTrue);
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(find.text('Star B'), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(_top(tester, 'Star C'), closeTo(b, 0.5));
+    });
+
+    testWidgets('completed in the detail screen: no hold, the gap closes on '
+        'return', (tester) async {
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      RenderRepaintBoundary row(String t) => tester.renderObject(
+        find
+            .descendant(
+              of: find.byKey(ValueKey(t)),
+              matching: find.byType(RepaintBoundary),
+            )
+            .first,
+      );
+      double drawn(String t) => (row(t).debugLayer! as OffsetLayer).offset.dy;
+      double gap() =>
+          (drawn('Charlie') - drawn('Alpha')) / row('Alpha').size.height;
+      final before = gap();
+
+      await tester.tap(find.text('Bravo'));
+      await tester.pumpAndSettle();
+      _show(engine, ['Alpha', 'Charlie']);
+      await tester.tap(find.text('Mark completed'));
+      await tester.pump();
+      expect(engine.commands.last, const CommandDto.complete(id: 'Bravo'));
+      // No copy waits in the list: from the first frame it shows again, the
+      // gap closes from where it was.
+      final gaps = <double>[];
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(_frame);
+        if (find.text('Alpha').evaluate().isNotEmpty) {
+          expect(
+            find.descendant(
+              of: find.byType(FlipBox),
+              matching: find.text('Bravo'),
+            ),
+            findsNothing,
+            reason: 'frame $i',
+          );
+          gaps.add(gap());
+        }
+      }
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      final after = gap();
+      expect(gaps.length, greaterThan(10));
+      expect(gaps.first, closeTo(before, 0.05), reason: '$gaps');
+      for (var i = 1; i < gaps.length; i++) {
+        expect(gaps[i], lessThanOrEqualTo(gaps[i - 1] + 0.01), reason: '$gaps');
+      }
+      expect(after, lessThan(before - 0.5));
+    });
+
+    testWidgets('reduced motion: no hold', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final engine = _engine(['Alpha', 'Bravo', 'Charlie']);
+      await pumpVelvet(tester, engine);
+      final bravo = _top(tester, 'Bravo');
+      _show(engine, ['Alpha', 'Charlie']);
+      await complete(tester, 'Bravo');
+      await tester.pump();
+      expect(engine.commands.single, const CommandDto.complete(id: 'Bravo'));
+      expect(find.text('Bravo'), findsNothing);
+      expect(_top(tester, 'Charlie'), closeTo(bravo, 0.5));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+  });
 }

@@ -5,9 +5,9 @@ import '../../rust/api/types.dart';
 import '../../state/settings.dart';
 import '../scope.dart';
 import '../theme.dart';
-import 'completed_section.dart';
 import 'empty_state.dart';
 import 'flip.dart';
+import 'held.dart';
 import 'reorderable_tasks.dart';
 import 'task_row.dart';
 
@@ -61,9 +61,7 @@ class ListPage extends StatelessWidget {
                   title: 'All tasks completed',
                   body: 'Nice work!',
                 ),
-          completed: view.completed.isEmpty
-              ? null
-              : CompletedSection(tasks: view.completed),
+          completed: view.completed,
         );
         // Pull down to sync, on a synced device only.
         if (scope.settings.mode != DeviceMode.synced) return tasks;
@@ -76,10 +74,6 @@ class ListPage extends StatelessWidget {
   }
 }
 
-/// The ids of each fetched Starred list: the same list object for the same
-/// fetch, since a new one is a change to slide (see [FlipScope]).
-final _starredIds = Expando<List<Object>>();
-
 /// The Starred tab: starred tasks across lists, flat, in the engine's order.
 class StarredPage extends StatelessWidget {
   const StarredPage({super.key});
@@ -90,34 +84,7 @@ class StarredPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([scope.views, scope.sync]),
       builder: (context, _) {
-        final tasks = scope.views.starred;
-        final page = FlipScope(
-          ids: _starredIds[tasks] ??= [for (final t in tasks) t.id],
-          child: _PageScroll(
-            card: _ListCard(
-              title: 'Starred',
-              // The engine has one fixed order for starred tasks and no command
-              // to change it, so there is no sort button here.
-              children: tasks.isEmpty
-                  ? const [
-                      EmptyState(
-                        icon: Icons.star_border,
-                        title: 'No starred tasks',
-                        body:
-                            'Mark important tasks with a star so you can easily find them here',
-                      ),
-                    ]
-                  : [
-                      for (final t in tasks)
-                        FlipBox(
-                          key: ValueKey(t.id),
-                          flipKey: t.id,
-                          child: TaskRow(t),
-                        ),
-                    ],
-            ),
-          ),
-        );
+        final page = _StarredRows(tasks: scope.views.starred);
         // Pull down to sync, on a synced device only.
         if (scope.settings.mode != DeviceMode.synced) return page;
         return RefreshIndicator(
@@ -125,6 +92,92 @@ class StarredPage extends StatelessWidget {
           child: page,
         );
       },
+    );
+  }
+}
+
+/// The Starred tab's rows, with the held copies (see [HeldRows]).
+class _StarredRows extends StatefulWidget {
+  const _StarredRows({required this.tasks});
+
+  final List<TaskItemDto> tasks;
+
+  @override
+  State<_StarredRows> createState() => _StarredRowsState();
+}
+
+class _StarredRowsState extends State<_StarredRows> {
+  HeldRows? _held;
+  List<TaskNodeDto> _rows = const [];
+
+  /// The rows' ids: a new list only when the rows change, since a new one is
+  /// a change to slide (see [FlipScope]).
+  List<Object> _ids = const [];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final c = VelvetScope.of(context).held;
+    if (identical(_held?.controller, c)) return;
+    _held?.controller.removeListener(_heldChanged);
+    _held = HeldRows(c);
+    c.addListener(_heldChanged);
+    _merge();
+  }
+
+  @override
+  void didUpdateWidget(_StarredRows old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.tasks, widget.tasks)) _merge();
+  }
+
+  @override
+  void dispose() {
+    _held?.controller.removeListener(_heldChanged);
+    super.dispose();
+  }
+
+  /// A hold started or ended: redrawn only when it touches this list.
+  void _heldChanged() {
+    if (_held!.touched) setState(_merge);
+  }
+
+  void _merge() {
+    _rows = _held!.update([
+      for (final t in widget.tasks) TaskNodeDto(task: t, subtasks: const []),
+    ]);
+    _ids = [for (final n in _rows) n.task.id];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copies = _held!.copies;
+    return FlipScope(
+      ids: _ids,
+      child: _PageScroll(
+        card: _ListCard(
+          title: 'Starred',
+          // The engine has one fixed order for starred tasks and no command
+          // to change it, so there is no sort button here.
+          children: _rows.isEmpty
+              ? const [
+                  EmptyState(
+                    icon: Icons.star_border,
+                    title: 'No starred tasks',
+                    body:
+                        'Mark important tasks with a star so you can easily find them here',
+                  ),
+                ]
+              : [
+                  for (final n in _rows)
+                    FlipBox(
+                      key: ValueKey(n.task.id),
+                      flipKey: n.task.id,
+                      child: TaskRow(n.task, held: copies.contains(n.task.id)),
+                    ),
+                ],
+        ),
+      ),
     );
   }
 }
