@@ -507,6 +507,55 @@ test("rapid completes: each click lands on the row that was under it", async ({ 
   await expect(page.getByRole("button", { name: /Completed \(3\)/ })).toBeVisible();
 });
 
+test("rapid completes in one date group keep one heading, above the group's first row", async ({ freshPage: page }) => {
+  await openApp(page);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const d = new Date();
+  const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  for (const title of ["D", "C", "B", "A"])
+    await exec(page, { AddTask: { list: "MyTasks", parent: null, title, details: "", when: { AllDay: today }, deadline: null, starred: false, repeat: null } });
+  await exec(page, { SetListSort: { list: "MyTasks", sort: "Date" } });
+  const c = card(page);
+  await expect(rowTitles(c)).toHaveText(["A", "B", "C", "D"]);
+  await expect(c.getByTestId("date-heading")).toHaveText(["Today"]);
+  await settle(page);
+  const boxes = [];
+  for (const t of ["A", "B"]) boxes.push((await circle(c, t).boundingBox())!);
+  // Each frame: the card's headings and whether each sits above the first row after it.
+  await page.evaluate(() => {
+    const seen: { headings: string[]; above: boolean[]; held: number }[] = [];
+    let on = true;
+    const look = () => {
+      if (!on) return;
+      // The board shows this one list.
+      const hs = [...document.querySelectorAll<HTMLElement>("[data-testid=date-heading]")];
+      const rows = [...document.querySelectorAll<HTMLElement>("[role=list] [data-testid=task-row]")];
+      const firstTop = rows.length ? rows[0]!.getBoundingClientRect().top : Infinity;
+      const held = rows.filter((r) => r.getAttribute("aria-hidden") === "true").length;
+      seen.push({ headings: hs.map((h) => h.textContent!), above: hs.map((h) => h.getBoundingClientRect().bottom <= firstTop + 0.5), held });
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { __headings: () => ((on = false), seen) });
+  });
+  // B is clicked while A's copy is still held (A's row hasn't moved, so B is still under its box).
+  for (const b of boxes) {
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(100);
+  }
+  await expect(rowTitles(c)).toHaveText(["C", "D"]);
+  await page.waitForTimeout(300);
+  const seen = await page.evaluate(() => (window as unknown as { __headings(): { headings: string[]; above: boolean[]; held: number }[] }).__headings());
+  expect(seen.length).toBeGreaterThan(10);
+  for (const f of seen) {
+    expect(f.headings, JSON.stringify(f)).toEqual(["Today"]);
+    expect(f.above, JSON.stringify(f)).toEqual([true]);
+  }
+  // Both copies were on screen together, then one: the frames covered both steps.
+  expect(seen.some((f) => f.held === 2)).toBe(true);
+  expect(seen.findIndex((f) => f.held === 1 && seen.slice(0, seen.indexOf(f)).some((g) => g.held === 2))).toBeGreaterThan(0);
+});
+
 test("undo during hold brings the row back without a slide", async ({ freshPage: page }) => {
   await openApp(page);
   await addShown(page, ["A", "B", "C"]);

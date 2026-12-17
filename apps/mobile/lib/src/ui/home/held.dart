@@ -44,7 +44,8 @@ Set<String> idsOf(List<TaskNodeDto> nodes) => {
 /// first when none is), marked completed; successors of held tasks removed. A
 /// held task present in [next] (undo) is not duplicated. A held top-level task
 /// comes back with the subtasks it had in [prev], a held subtask under its
-/// parent. Returns [next] itself when nothing changes, and a copy already in
+/// parent. Date headings stay one per group, above its first row (a copy's or
+/// not). Returns [next] itself when nothing changes, and a copy already in
 /// [prev] keeps its object. O(prev + next) (the web's twin is
 /// `src/motion/held.ts`).
 List<TaskNodeDto> withHeld(
@@ -89,8 +90,12 @@ List<TaskNodeDto> withHeld(
   // the first), then put in with one pass over the rows.
   final inOut = {for (final n in out) n.task.id};
   final follow = <String?, List<TaskNodeDto>>{};
+  // Each copy's date group: the nearest heading at or above it in prev.
+  final group = Map<TaskNodeDto, HeadingDto?>.identity();
   String? anchor;
+  HeadingDto? heading;
   for (final p in prev) {
+    if (p.heading != null) heading = p.heading;
     if (inOut.contains(p.task.id)) {
       anchor = p.task.id;
       continue;
@@ -111,6 +116,7 @@ List<TaskNodeDto> withHeld(
             subtasks: [for (final s in subtasks) _done(s)],
             heading: p.heading,
           );
+    group[copy] = heading;
     (follow[anchor] ??= []).add(copy);
   }
   // Rows still shown whose held subtasks go back under them.
@@ -120,28 +126,29 @@ List<TaskNodeDto> withHeld(
         p.task.id: p,
   };
 
+  // One heading per date group, above its first row (so no two rows share a
+  // `heading:<label>` key): a copy carries its group's heading, and a heading
+  // already shown above (a copy took it over, or a row of next that the
+  // copies now come before) is dropped.
   final result = <TaskNodeDto>[];
-  TaskNodeDto? lastCopy;
-  void push(TaskNodeDto n, bool copy) {
-    // The heading stays above the copy: the row that took it over in next
-    // gives it back.
-    final last = lastCopy;
-    final row =
-        !copy && last != null && n.heading != null && n.heading == last.heading
-        ? TaskNodeDto(task: n.task, subtasks: n.subtasks)
-        : n;
-    lastCopy = copy ? row : null;
-    result.add(row);
+  final shown = <HeadingDto>{};
+  void push(TaskNodeDto n, HeadingDto? h) {
+    final want = h != null && shown.add(h) ? h : null;
+    result.add(
+      want == n.heading
+          ? n
+          : TaskNodeDto(task: n.task, subtasks: n.subtasks, heading: want),
+    );
   }
 
   for (final c in follow[null] ?? const <TaskNodeDto>[]) {
-    push(c, true);
+    push(c, group[c]);
   }
   for (final n in out) {
     final p = parents[n.task.id];
-    push(p != null ? _withSubtasks(n, p, missing) : n, false);
+    push(p != null ? _withSubtasks(n, p, missing) : n, n.heading);
     for (final c in follow[n.task.id] ?? const <TaskNodeDto>[]) {
-      push(c, true);
+      push(c, group[c]);
     }
   }
   return result;

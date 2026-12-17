@@ -175,6 +175,33 @@ void main() {
         [const HeadingDto.today(), null, const HeadingDto.tomorrow()],
       );
     });
+
+    test('rapid completes in one date group keep one heading', () {
+      List<HeadingDto?> headings(List<TaskNodeDto> ns) => [
+        for (final n in ns) n.heading,
+      ];
+      const today = HeadingDto.today();
+      final prev = [
+        _node('a', const [], today),
+        ..._nodes(['b', 'c', 'd']),
+      ];
+      // a completed: its copy keeps the heading.
+      final afterA = withHeld(prev, [
+        _node('b', const [], today),
+        ..._nodes(['c', 'd']),
+      ], _held({'a': null}));
+      expect(_shape(afterA), ['a✓', 'b', 'c', 'd']);
+      expect(headings(afterA), [today, null, null, null]);
+      // b completed within the 500 ms: one heading, above a's copy.
+      final next = [_node('c', const [], today), _node('d')];
+      final afterB = withHeld(afterA, next, _held({'a': null, 'b': null}));
+      expect(_shape(afterB), ['a✓', 'b✓', 'c', 'd']);
+      expect(headings(afterB), [today, null, null, null]);
+      // a released: the heading stays above b's copy.
+      final released = withHeld(afterB, next, _held({'b': null}));
+      expect(_shape(released), ['b✓', 'c', 'd']);
+      expect(headings(released), [today, null, null]);
+    });
   });
 
   group('HeldController', () {

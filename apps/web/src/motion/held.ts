@@ -11,8 +11,9 @@ const sameHeading = (a: TaskNode["heading"], b: TaskNode["heading"]) => a !== nu
 /**
  * `next` with each held task that is missing from it put back where it was in `prev` (after the nearest earlier row of
  * `prev` that is still there), marked completed; successors of held tasks removed. A held task present in `next` (undo)
- * is not duplicated. A held top-level task comes back with the subtasks it had in `prev`. Returns `next` itself when
- * nothing changes, and a copy already in `prev` keeps its object.
+ * is not duplicated. A held top-level task comes back with the subtasks it had in `prev`. Date headings stay one per
+ * group, above its first row (a copy's or not). Returns `next` itself when nothing changes, and a copy already in
+ * `prev` keeps its object.
  */
 export function withHeld(prev: TaskNode[], next: TaskNode[], held: ReadonlyMap<string, Held>): TaskNode[] {
   if (held.size === 0) return next;
@@ -39,8 +40,12 @@ export function withHeld(prev: TaskNode[], next: TaskNode[], held: ReadonlyMap<s
   const inOut = new Set(out.map((n) => n.task.id));
   /** Copies by the id of the row they follow (null: before the first). */
   const follow = new Map<string | null, TaskNode[]>();
+  /** Each copy's date group: the nearest heading at or above it in `prev`. */
+  const group = new Map<TaskNode, TaskNode["heading"]>();
   let anchor: string | null = null;
+  let heading: TaskNode["heading"] = null;
   for (const p of prev) {
+    if (p.heading !== null) heading = p.heading;
     if (inOut.has(p.task.id)) {
       anchor = p.task.id;
       continue;
@@ -49,6 +54,7 @@ export function withHeld(prev: TaskNode[], next: TaskNode[], held: ReadonlyMap<s
     const subtasks = p.subtasks.filter((s) => !inNext.has(s.id));
     const copy: TaskNode =
       p.task.completed && subtasks.length === p.subtasks.length && subtasks.every((s) => s.completed) ? p : { ...p, task: done(p.task), subtasks: subtasks.map(done) };
+    group.set(copy, heading);
     const list = follow.get(anchor);
     if (list) list.push(copy);
     else follow.set(anchor, [copy]);
@@ -57,19 +63,21 @@ export function withHeld(prev: TaskNode[], next: TaskNode[], held: ReadonlyMap<s
   const parents = new Map<string, TaskNode>();
   for (const p of prev) if (inNext.has(p.task.id) && p.subtasks.some((s) => missing(s.id))) parents.set(p.task.id, p);
 
+  // One heading per date group, above its first row: a copy carries its group's heading, and a heading already shown
+  // above (a copy took it over, or a row of `next` that the copies now come before) is dropped.
   const result: TaskNode[] = [];
-  let lastCopy: TaskNode | null = null;
-  const push = (n: TaskNode, copy: boolean) => {
-    // The heading stays above the copy: the row that took it over in `next` gives it back.
-    const row = !copy && lastCopy && sameHeading(n.heading, lastCopy.heading) ? { ...n, heading: null } : n;
-    lastCopy = copy ? row : null;
-    result.push(row);
+  const shown = new Set<string>();
+  const push = (n: TaskNode, h: TaskNode["heading"]) => {
+    const key = h === null ? null : JSON.stringify(h);
+    const want = key !== null && !shown.has(key) ? h : null;
+    if (key !== null) shown.add(key);
+    result.push(want === n.heading || sameHeading(want, n.heading) ? n : { ...n, heading: want });
   };
-  for (const c of follow.get(null) ?? []) push(c, true);
+  for (const c of follow.get(null) ?? []) push(c, group.get(c) ?? null);
   for (const n of out) {
     const p = parents.get(n.task.id);
-    push(p ? withSubtasks(n, p, missing) : n, false);
-    for (const c of follow.get(n.task.id) ?? []) push(c, true);
+    push(p ? withSubtasks(n, p, missing) : n, n.heading);
+    for (const c of follow.get(n.task.id) ?? []) push(c, group.get(c) ?? null);
   }
   return result;
 }

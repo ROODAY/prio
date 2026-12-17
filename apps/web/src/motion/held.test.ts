@@ -90,6 +90,24 @@ describe("withHeld", () => {
     expect(shape(out)).toEqual(["a✓", "b", "c"]);
     expect(out.map((n) => n.heading)).toEqual(["Today", null, "Tomorrow"]);
   });
+
+  it("rapid completes in one date group keep one heading", () => {
+    const headings = (ns: TaskNode[]) => ns.map((n) => n.heading);
+    const prev = [node("a", [], "Today"), node("b"), node("c"), node("d")];
+    // a completed: its copy keeps the heading.
+    const afterA = withHeld(prev, [node("b", [], "Today"), node("c"), node("d")], held(["a", null]));
+    expect(shape(afterA)).toEqual(["a✓", "b", "c", "d"]);
+    expect(headings(afterA)).toEqual(["Today", null, null, null]);
+    // b completed within the 500 ms: one heading, above a's copy.
+    const next = [node("c", [], "Today"), node("d")];
+    const afterB = withHeld(afterA, next, held(["a", null], ["b", null]));
+    expect(shape(afterB)).toEqual(["a✓", "b✓", "c", "d"]);
+    expect(headings(afterB)).toEqual(["Today", null, null, null]);
+    // a released: the heading stays above b's copy.
+    const released = withHeld(afterB, next, held(["b", null]));
+    expect(shape(released)).toEqual(["b✓", "c", "d"]);
+    expect(headings(released)).toEqual(["Today", null, null]);
+  });
 });
 
 describe("HeldStore", () => {
