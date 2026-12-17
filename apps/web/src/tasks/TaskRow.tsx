@@ -151,6 +151,7 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
       data-flip-id={item.id}
       data-focus-row={!item.completed && actions ? "" : undefined}
       tabIndex={item.completed ? undefined : actions && !tabStop ? -1 : 0}
+      data-held={held ? "" : undefined}
       aria-hidden={held || undefined}
       inert={held}
       onFocus={(e) => {
@@ -166,14 +167,19 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
         pr: 1,
         py: 0.75,
         cursor: done ? "default" : "pointer",
-        pointerEvents: held ? "none" : undefined,
         outline: "none",
         "&:hover, &:focus-visible": { bgcolor: "action.hover" },
         "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
         "&:hover .row-hover, &:focus-within .row-hover": { opacity: 1 },
+        // A held copy's look is in these rules, which every row shares, rather than in rules of its own: a rule added
+        // when the first copy is drawn would make the browser restyle the whole page (25 ms on 2,000 rows).
+        "&[data-held]": { pointerEvents: "none" },
+        "&[data-held] .circle": { border: "none" },
+        "& .held-check": { display: "flex", animation: `${checkIn} ${MOTION.check}ms ${MOTION.ease}` },
       }}
     >
       <ButtonBase
+        className="circle"
         aria-label={done ? "Mark incomplete" : "Mark complete"}
         onClick={(e) => {
           stop(e);
@@ -186,16 +192,16 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
           flexShrink: 0,
           borderRadius: "50%",
           boxSizing: "border-box",
-          border: item.completed ? "none" : "2px solid",
+          border: done ? "none" : "2px solid",
           borderColor: "text.secondary",
           color: "primary.main",
           "&:hover .check": { opacity: 1 },
         }}
       >
         {held ? (
-          <Box sx={{ display: "flex", animation: `${checkIn} ${MOTION.check}ms ${MOTION.ease}` }}>
+          <span className="held-check">
             <Icon name="check" size={20} />
-          </Box>
+          </span>
         ) : done ? <Icon name="check" size={20} /> : <Box className="check" sx={{ opacity: 0, display: "flex", color: "text.secondary" }}><Icon name="check" size={14} /></Box>}
       </ButtonBase>
       <Box sx={{ flex: 1, minWidth: 0 }}>

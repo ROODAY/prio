@@ -431,6 +431,28 @@ test("the Completed count changes when the row leaves", async ({ freshPage: page
   await expect(card(page).getByTestId("task-row")).toHaveCount(1);
 });
 
+test("a held copy is drawn with style rules the page already has", async ({ freshPage: page }) => {
+  // Speed: a rule added when the first copy is drawn makes the browser restyle every row (25 ms on 2,000).
+  await openApp(page);
+  await addShown(page, ["A", "B"]);
+  await settle(page);
+  // The generated classes (one per set of rules) used in and under `el`, but for the click's ripple (as before).
+  const classes = (el: Locator) =>
+    el.evaluate((root) => [
+      ...new Set(
+        [root, ...root.querySelectorAll("*")]
+          .filter((e) => !e.closest(".MuiTouchRipple-root"))
+          .flatMap((e) => [...e.classList])
+          .filter((c) => c.startsWith("css-")),
+      ),
+    ]);
+  const before = await classes(page.locator("body"));
+  await circle(card(page), "B").click();
+  const copy = card(page).locator("[data-testid=task-row][aria-hidden=true]");
+  await expect(copy).toHaveCount(1);
+  expect((await classes(copy)).filter((c) => !before.includes(c))).toEqual([]);
+});
+
 test("rapid completes: each click lands on the row that was under it", async ({ freshPage: page }) => {
   await openApp(page);
   await addShown(page, ["A", "B", "C", "D"]);
