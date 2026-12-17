@@ -132,11 +132,16 @@ test("drag to a card scrolled off to the side moves list", async ({ freshPage: p
   await page.mouse.move(sx + 8, sy, { steps: 4 });
   await page.mouse.move(vw - 15, sy, { steps: 10 });
   const target = row(errands, "E2");
+  let nudge = 0;
   await expect
     .poll(
       async () => {
         const b = await target.boundingBox();
-        return b !== null && b.x >= 0 && b.x + 200 <= vw - 40;
+        if (b !== null && b.x >= 0 && b.x + 200 <= vw - 40) return true;
+        // A pixel's move at the edge: dnd-kit measures the scroller again on a move, should the page's layout have
+        // changed since the drag began (WebKit sometimes didn't scroll at all without one).
+        await page.mouse.move(vw - 15 - (++nudge % 2), sy);
+        return false;
       },
       { timeout: 10_000 },
     )
