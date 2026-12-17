@@ -1,6 +1,5 @@
 import { memo, type KeyboardEvent, type MouseEvent } from "react";
 import { Box, ButtonBase, IconButton, Typography } from "@mui/material";
-import { keyframes } from "@mui/material/styles";
 import type { CommandOutput } from "../core/generated/CommandOutput";
 import type { TaskItem } from "../core/generated/TaskItem";
 import { Icon } from "../app/Icon";
@@ -14,6 +13,7 @@ import { useHold } from "../motion/HeldProvider";
 import { useRun } from "../state/useRun";
 import { DateChip, DeadlineChip, NextChip } from "./DateChip";
 import { useSnack } from "./Snackbar";
+import "./TaskRow.css";
 
 type Props = {
   item: TaskItem;
@@ -50,7 +50,8 @@ export type RowActions = {
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
-const checkIn = keyframes`from { transform: scale(0); } to { transform: scale(1); }`;
+/** The held copy's check growing into its circle (keyframes in TaskRow.css). */
+const CHECK_IN = "velvet-check-in";
 
 /** One task. Memoised: only the rows a change touches are drawn again, so every prop must keep its identity between draws. */
 export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0, lists, canMoveTop = false, tabStop = false, actions, held = false }: Props) {
@@ -151,7 +152,6 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
       data-flip-id={item.id}
       data-focus-row={!item.completed && actions ? "" : undefined}
       tabIndex={item.completed ? undefined : actions && !tabStop ? -1 : 0}
-      data-held={held ? "" : undefined}
       aria-hidden={held || undefined}
       inert={held}
       onFocus={(e) => {
@@ -171,15 +171,13 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
         "&:hover, &:focus-visible": { bgcolor: "action.hover" },
         "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
         "&:hover .row-hover, &:focus-within .row-hover": { opacity: 1 },
-        // A held copy's look is in these rules, which every row shares, rather than in rules of its own: a rule added
-        // when the first copy is drawn would make the browser restyle the whole page (25 ms on 2,000 rows).
-        "&[data-held]": { pointerEvents: "none" },
-        "&[data-held] .circle": { border: "none" },
-        "& .held-check": { display: "flex", animation: `${checkIn} ${MOTION.check}ms ${MOTION.ease}` },
       }}
+      // A held copy's look is inline rather than in style rules of its own: a rule added when the first copy is drawn
+      // makes the browser restyle the whole page (25 ms on 2,000 rows), and more rules shared by every row make every
+      // row slower to draw.
+      style={held ? { pointerEvents: "none" } : undefined}
     >
       <ButtonBase
-        className="circle"
         aria-label={done ? "Mark incomplete" : "Mark complete"}
         onClick={(e) => {
           stop(e);
@@ -197,9 +195,10 @@ export const TaskRow = memo(function TaskRow({ item, depth, tz, subtaskCount = 0
           color: "primary.main",
           "&:hover .check": { opacity: 1 },
         }}
+        style={held ? { border: "none" } : undefined}
       >
         {held ? (
-          <span className="held-check">
+          <span style={{ display: "flex", animation: `${CHECK_IN} ${MOTION.check}ms ${MOTION.ease}` }}>
             <Icon name="check" size={20} />
           </span>
         ) : done ? <Icon name="check" size={20} /> : <Box className="check" sx={{ opacity: 0, display: "flex", color: "text.secondary" }}><Icon name="check" size={14} /></Box>}

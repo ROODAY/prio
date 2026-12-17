@@ -483,6 +483,14 @@ test("a held copy is drawn with style rules the page already has", async ({ fres
   const copy = card(page).locator("[data-testid=task-row][aria-hidden=true]");
   await expect(copy).toHaveCount(1);
   expect((await classes(copy)).filter((c) => !before.includes(c))).toEqual([]);
+  // Its look still holds: it takes no clicks, and its check grows into the circle.
+  expect(await copy.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
+  const check = await copy.locator("button > span").first().evaluate((el) => {
+    const name = getComputedStyle(el).animationName;
+    const defined = [...document.styleSheets].some((sheet) => [...sheet.cssRules].some((r) => r instanceof CSSKeyframesRule && r.name === name));
+    return { name, defined };
+  });
+  expect(check).toEqual({ name: "velvet-check-in", defined: true });
 });
 
 test("rapid completes: each click lands on the row that was under it", async ({ freshPage: page }) => {
