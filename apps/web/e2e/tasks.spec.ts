@@ -4,7 +4,7 @@ import type { CommandOutput } from "../src/core/generated/CommandOutput";
 import type { ListView } from "../src/core/generated/ListView";
 import type { RepeatRule } from "../src/core/generated/RepeatRule";
 import type { When } from "../src/core/generated/When";
-import { cliJoin, expect, openApp, test } from "./fixtures";
+import { cliJoin, expect, openApp, settle, test } from "./fixtures";
 
 const exec = (page: Page, command: Command) => page.evaluate((c) => window.__velvet!.call<CommandOutput>({ op: "exec", command: c }), command);
 
@@ -451,6 +451,7 @@ test("Undo in the snackbar while an editor is open undoes the toast and keeps th
   await addTask(page, "Other");
   await addTask(page, "Finished");
   const c = card(page);
+  await settle(page); // a row still sliding can leave the pointer between the press and the release
   await row(c, "Finished").getByRole("button", { name: "Mark complete" }).click();
   await expect(snack(page, "Task completed")).toBeVisible();
   await rowTitles(c).filter({ hasText: "Other" }).click();

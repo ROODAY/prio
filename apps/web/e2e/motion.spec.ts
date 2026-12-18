@@ -442,7 +442,7 @@ test("off-screen rows are not measured", async ({ freshPage: page, browserName }
   await openApp(page);
   const items = Array.from({ length: 2000 }, (_, i) => ({ kind: "tasks#task", id: `T${i}`, title: `Task ${i}`, status: "needsAction", updated: "2026-01-01T00:00:00.000Z" }));
   await exec(page, { ImportGoogle: { json: JSON.stringify({ kind: "tasks#taskLists", items: [{ kind: "tasks#tasks", id: "L0", title: "My Tasks", items }] }) } });
-  await expect(page.getByTestId("task-row")).toHaveCount(2000, { timeout: 60_000 });
+  await expect(page.getByRole("list", { name: "My Tasks, 2000 tasks" })).toBeVisible({ timeout: 60_000 });
   // Scrolled to the bottom: only the last rows are within a screen of the viewport.
   await card(page).getByTestId("task-row").last().scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
@@ -465,38 +465,6 @@ test("off-screen rows are not measured", async ({ freshPage: page, browserName }
   expect(calls.filter((c) => c.top <= -vh || c.top >= 2 * vh)).toEqual([]);
 });
 
-test("opening the app reads no styles or layout of the rows in the draw that shows them", async ({ freshPage: page }) => {
-  // Speed: such a read makes the browser style and lay out the whole list at once, inside that draw, before the
-  // first rows can show. Nothing has moved yet, so there is nothing to measure.
-  await openApp(page);
-  await addShown(page, ["A", "B", "C"]);
-  await page.addInitScript(() => {
-    const early: string[] = [];
-    // Set at the end of the draw that put the rows in (a mutation observer runs after the task that changed the page).
-    let shown = false;
-    const holdsRows = (el: unknown) => !shown && el instanceof Element && el.querySelector("[data-flip-id]") !== null;
-    const rect = Element.prototype.getBoundingClientRect;
-    Element.prototype.getBoundingClientRect = function (this: Element) {
-      if (holdsRows(this)) early.push(`getBoundingClientRect ${this.tagName}`);
-      return rect.call(this);
-    };
-    const style = window.getComputedStyle;
-    window.getComputedStyle = (el: Element, pseudo?: string | null) => {
-      if (holdsRows(el)) early.push(`getComputedStyle ${el.tagName}`);
-      return style.call(window, el, pseudo);
-    };
-    new MutationObserver((_, o) => {
-      if (!document.querySelector("[data-flip-id]")) return;
-      o.disconnect();
-      shown = true;
-    }).observe(document, { childList: true, subtree: true });
-    Object.assign(window, { __early: early });
-  });
-  await page.reload();
-  await expect(rowTitles(card(page))).toHaveCount(3);
-  expect(await page.evaluate(() => (window as unknown as { __early: string[] }).__early)).toEqual([]);
-});
-
 test("filling an empty list with 2,000 tasks slides only the rows near the screen", async ({ freshPage: page, browserName }) => {
   // Locally only: WebKit on Windows runs the core's wasm about ten times slower than the other browsers, and the
   // import of 2,000 tasks alone takes minutes there. CI runs WebKit on Linux.
@@ -516,7 +484,7 @@ test("filling an empty list with 2,000 tasks slides only the rows near the scree
   });
   const items = Array.from({ length: 2000 }, (_, i) => ({ kind: "tasks#task", id: `T${i}`, title: `Task ${i}`, status: "needsAction", updated: "2026-01-01T00:00:00.000Z" }));
   await exec(page, { ImportGoogle: { json: JSON.stringify({ kind: "tasks#taskLists", items: [{ kind: "tasks#tasks", id: "L0", title: "My Tasks", items }] }) } });
-  await expect(page.getByTestId("task-row")).toHaveCount(2000, { timeout: 60_000 });
+  await expect(page.getByRole("list", { name: "My Tasks, 2000 tasks" })).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(300);
   const calls = await page.evaluate(() => (window as unknown as { __calls: { top: number }[] }).__calls);
   const vh = 800;

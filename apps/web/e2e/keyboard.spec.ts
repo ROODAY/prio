@@ -144,7 +144,7 @@ test("ctrl+up and ctrl+down move a task", async ({ freshPage: page }) => {
   await page.keyboard.press("Control+ArrowDown");
   await expect(rowTitles(c)).toHaveText(["One", "Three", "Two"]);
   await expect(row(c, "Two")).toBeFocused();
-  expect(await order(page)).toEqual(["One", "Three", "Two"]);
+  await expect.poll(() => order(page)).toEqual(["One", "Three", "Two"]);
 });
 
 test("keyboard moves do nothing outside My order", async ({ freshPage: page }) => {
