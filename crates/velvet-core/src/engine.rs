@@ -366,7 +366,8 @@ impl Engine {
     /// Joins the sync key and syncs, in one step that no other command can
     /// interleave with. `mode` may be `None` only when [`Engine::check_join`]
     /// would say `ask == false` (else `InvalidInput(CHOOSE_JOIN)`);
-    /// when no question is needed it is ignored. On a retry pass the same
+    /// when no question is needed it is ignored, except that `KeepRemote`
+    /// always discards this device's data. On a retry pass the same
     /// `mode` and `last_client_id` as the first call. The caller stores
     /// `last_client_id` (this key's client id) after this succeeds; the core
     /// keeps nothing. A failure leaves this device's data intact, and
@@ -922,7 +923,7 @@ fn inject(fail: Option<&'static str>, at: &str) -> Result<()> {
 /// reopened after a failed wipe).
 ///
 /// Retries: callers pass the same `mode` and `last` again. A mode that is not
-/// needed (no question) is ignored.
+/// needed (no question) is ignored, except `KeepRemote`.
 ///
 /// With `discard` (a `KeepRemote` join while an upload is pending) the
 /// question is not asked: this replica, rebuilt for the upload, is always
@@ -972,8 +973,11 @@ where
         );
     }
     // The question is only asked when both sides have data; otherwise there
-    // is nothing to choose and `mode` is ignored.
-    let mode = if discard.is_some() {
+    // is nothing to choose and `mode` is ignored. Except for keep-remote: what
+    // is here may be older copies of the server's tasks with unsent edits,
+    // which would upload.
+    let keep_remote = mode == Some(JoinMode::KeepRemote) && remote.has_data;
+    let mode = if discard.is_some() || keep_remote {
         Some(JoinMode::KeepRemote)
     } else if remote.has_data && own_has {
         match mode {
@@ -3336,6 +3340,41 @@ mod tests {
         assert_eq!(live_ids(&b), s_ids.iter().map(|t| t.0).collect());
         s.sync(k.config(false)).await.unwrap();
         assert!(s.snapshot().tasks.contains_key(&gone));
+    }
+
+    /// The sign-in also asks a device whose tasks are all on the server
+    /// already (an older key's copy of them). "Keep the server's" then
+    /// discards its unsent edits too, instead of uploading its copies.
+    #[cfg(feature = "native")]
+    #[tokio::test]
+    async fn keep_remote_discards_edits_to_tasks_the_server_has() {
+        let Some(srv) = crate::test_support::spawn_velvet_server() else {
+            return;
+        };
+        for sqlite in [false, true] {
+            let (k, s, s_ids) = account(&srv).await;
+            let (_dir, b) = device(sqlite).await;
+            b.join(k.config(false), None, None).await.unwrap();
+            let id = s_ids[0];
+            let title = |e: &Engine| e.snapshot().tasks[&id].title.clone();
+            let before = title(&s);
+            b.exec(Command::UpdateTask {
+                id,
+                patch: crate::TaskPatch {
+                    title: Some("old copy".into()),
+                    ..Default::default()
+                },
+            })
+            .await
+            .unwrap();
+            let last = Some(Uuid::new_v4());
+            b.join(k.config(false), last, Some(JoinMode::KeepRemote))
+                .await
+                .unwrap();
+            assert_eq!(title(&b), before, "sqlite={sqlite}");
+            s.sync(k.config(false)).await.unwrap();
+            assert_eq!(title(&s), before, "sqlite={sqlite}");
+        }
     }
 
     #[cfg(feature = "native")]
