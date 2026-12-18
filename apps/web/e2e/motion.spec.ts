@@ -30,9 +30,10 @@ const row = (scope: Locator, title: string) => scope.getByTestId("task-row").fil
 type Frame = { t: number; order: string[]; tops: Record<string, number>; held: string[] };
 
 /**
- * Gives the page `__ending()`: whether an animation is in its last 2 ms, or has ended but is still listed. In a frame
- * like that, Linux WebKit (CI's) reads a stale place for the animated element, the one from the animation's first frame
- * (a page of plain boxes does it too). The recorders skip such a frame: it would show the slide's end.
+ * Gives the page `__ending()`: whether an animation is in its last frame (20 ms), or has ended but is still listed. In
+ * a frame like that, Linux WebKit (CI's) can read a stale place for the animated element, the one from the
+ * animation's first frame (a page of plain boxes does it too, in the last millisecond; on CI it came earlier too). The
+ * recorders skip such a frame: it would show the slide within a pixel or so of its end.
  */
 const watchEnding = (page: Page) =>
   page.evaluate(() => {
@@ -41,7 +42,7 @@ const watchEnding = (page: Page) =>
         const { endTime, fill } = a.effect!.getComputedTiming();
         // Not one that keeps its end (`fill`): that one stays listed for good.
         if (a.playState === "finished") return fill === "none" || fill === "backwards";
-        return a.playState === "running" && typeof a.currentTime === "number" && Number(endTime) - a.currentTime < 2;
+        return a.playState === "running" && typeof a.currentTime === "number" && Number(endTime) - a.currentTime < 20;
       });
     Object.assign(window, { __ending: ending });
   });
@@ -134,18 +135,29 @@ function motion(fs: Frame[], title: string, at = changedAt(fs)) {
   return { from, to, between, monotonic, doneIn: after[done]!.t - fs[at]!.t, movedUntil, tops };
 }
 
-/**
- * The largest step `title` made from one frame to the next, from the first frame on; with `gap`, only between frames
- * drawn at most that many ms apart (to tell a jump from a slide: a slide covers more ground over the longer wait of a
- * busy browser, a jump doesn't need one).
- */
-function largestStep(fs: Frame[], title: string, gap = Infinity): number {
-  const at = fs.filter((f) => title in f.tops);
-  return Math.max(0, ...at.slice(1).map((f, i) => (f.t - at[i]!.t <= gap ? Math.abs(f.tops[title]! - at[i]!.tops[title]!) : 0)));
+/** The largest step `title` made from one frame to the next, from the first frame on. */
+function largestStep(fs: Frame[], title: string): number {
+  const tops = fs.filter((f) => title in f.tops).map((f) => f.tops[title]!);
+  return Math.max(0, ...tops.slice(1).map((y, i) => Math.abs(y - tops[i]!)));
 }
 
-/** How far apart (ms) two frames may be for a step between them to count as a jump (`largestStep`). */
-const JUMP_GAP = 40;
+/**
+ * The steps `title` made from one frame to the next that are jumps: of `limit` px or more, and more than a slide at
+ * `perMs` px a millisecond (its top speed) covers between the two frames (a busy browser draws late, the slide going
+ * on meanwhile). Each as "from → to px over ms".
+ */
+function jumps(fs: Frame[], title: string, limit: number, perMs: number): string[] {
+  const at = fs.filter((f) => title in f.tops);
+  return at.slice(1).flatMap((f, i) => {
+    const step = Math.abs(f.tops[title]! - at[i]!.tops[title]!);
+    const ms = f.t - at[i]!.t;
+    return step >= Math.max(limit, perMs * ms) ? [`${at[i]!.tops[title]} → ${f.tops[title]} over ${Math.round(ms)} ms`] : [];
+  });
+}
+
+/** How much faster than its average a slide is at its fastest: CSS `ease` (`MOTION.ease`) and the editor's curve. */
+const EASE_PEAK = 2.3;
+const EDITOR_PEAK = 2.8;
 
 const ROW = 32; // a one-line row's height
 
@@ -183,6 +195,11 @@ test("a task added to an empty list slides down into place", async ({ freshPage:
   const from = to - ROW;
   const n = frameCount(fs, 10, 300);
   expect(tops[0]! - from, tops.join(", ")).toBeGreaterThan(-1);
+  // ...but no further in than the slide can have gone by then: it began after the frame before (5 ms more, as the
+  // animations' clock reads each frame's start, a little before the recorder does).
+  const at = changedAt(fs);
+  const most = Math.min(1, (EASE_PEAK * (fs[at]!.t - fs[at - 1]!.t + 5)) / 300);
+  expect(to - tops[0]!, tops.join(", ")).toBeGreaterThan(ROW * (1 - most) - 1);
   if (n > 0) expect(to - tops[0]!, tops.join(", ")).toBeGreaterThan(0.5);
   expect(tops.every((y, i) => i === 0 || y >= tops[i - 1]! - 0.5), tops.join(", ")).toBe(true);
   expect(tops.filter((y) => y > from + 0.5 && y < to - 0.5).length).toBeGreaterThanOrEqual(n);
@@ -288,8 +305,9 @@ test("a sync mid-slide continues from where the rows are", async ({ freshPage: a
     expect(remote, "the sync came after the local add").toBeGreaterThan(local);
     expect(fs[remote]!.t - fs[local]!.t, "the sync landed mid-slide").toBeLessThan(300 * SLOW);
     for (const t of ["A", "B"]) {
-      // Two rows' worth of slide in all, never a jump of a row's height from one frame to the next.
-      expect(largestStep(fs, t, JUMP_GAP), t).toBeLessThan(ROW / 2);
+      // Two rows' worth of slide in all, never a jump of half a row's height from one frame to the next (two slides of
+      // a row, each 300 ms × SLOW, at most).
+      expect(jumps(fs, t, ROW / 2, (2 * EASE_PEAK * ROW) / (300 * SLOW)), t).toEqual([]);
       const tops = fs.map((f) => f.tops[t]!);
       expect(tops.at(-1)! - tops[0]!, t).toBeGreaterThanOrEqual(2 * ROW - 1);
     }
@@ -549,7 +567,8 @@ test("the editor opens and closes with a 250 ms slide", async ({ freshPage: page
   const opening = fs.slice(1).map((f) => f.tops.B!);
   const down = opening.filter((y, i) => i > 0 && y > opening[i - 1]! + 0.5).length;
   expect(down).toBeGreaterThanOrEqual(frameCount(fs, 6, 250));
-  expect(largestStep(fs, "B", JUMP_GAP)).toBeLessThan(ROW);
+  const pushed = Math.abs(fs.at(-1)!.tops.B! - fs[0]!.tops.B!);
+  expect(jumps(fs, "B", ROW, (EDITOR_PEAK * pushed) / 250)).toEqual([]);
   await track(page);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("task-editor")).toHaveCount(0);
@@ -602,6 +621,9 @@ test("completed row stays 500 ms then the gap closes", async ({ freshPage: page 
   const checked = during.findIndex((f) => f.held.length > 0);
   expect(checked, "B shown checked").toBeGreaterThanOrEqual(0);
   for (const f of during.slice(checked)) expect(f.held).toEqual(["B"]);
+  // ...within 250 ms of the click: the last frame not showing it came before then.
+  const first = fs.indexOf(during[checked]!);
+  expect(fs[first - 1]!.t - at, "B shown checked late").toBeLessThan(250);
   // Nothing moves until it leaves; then C slides up into its place over about 150 ms.
   for (const t of ["A", "C"]) expect(new Set(fs.slice(0, gone).map((f) => f.tops[t])).size, t).toBe(1);
   const c = motion(fs, "C", gone);
