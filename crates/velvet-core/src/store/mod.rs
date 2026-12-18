@@ -209,7 +209,9 @@ impl<S: Storage> Store<S> {
             });
         }
         // A failed sync may still have applied pulled versions, so always refresh.
-        self.refresh().await?;
+        let all = self.all_data().await?;
+        let legacy = holds_legacy(&all);
+        self.index_from(all);
         // Records pulled from a device that still writes schema 2 (or a first
         // sync that brought schema 2 data to a device that already created
         // its settings) are migrated now. Data the pull showed to be from a
@@ -217,7 +219,12 @@ impl<S: Storage> Store<S> {
         // A failure here is not the sync's: the pulled data stays, the next
         // sync tries again, and the reason is kept for `migration_error`.
         if synced.is_ok() && !self.newer {
-            match self.migrate(false).await {
+            let migrated = if legacy {
+                self.migrate(false).await
+            } else {
+                Ok(false)
+            };
+            match migrated {
                 Ok(true) => {
                     self.migration_error = None;
                     self.refresh().await?;
@@ -962,8 +969,7 @@ mod tests {
         assert!(!out.changed && !out.sent);
         assert_eq!(*a.index(), before);
         assert_eq!(sync_completes(&a), completes);
-        // TaskChampion's own: it rebuilds its working set after every sync.
-        assert_eq!(full_reads(&a), reads + 1);
+        assert_eq!(full_reads(&a), reads);
 
         // An undo point alone is nothing to send, but it has to be marked as
         // synced: an undo must not reach back over the sync.
@@ -980,7 +986,170 @@ mod tests {
         b.sync_with(&mut sb, false).await.unwrap();
         assert!(a.sync_with(&mut sa, false).await.unwrap().changed);
         assert_eq!(a.index().lists.len(), 2);
-        assert_eq!(sync_completes(&a), completes + 2);
+        assert_eq!(sync_completes(&a), completes + 1);
+    }
+
+    fn new_task(title: &str) -> crate::model::NewTask {
+        crate::model::NewTask {
+            list: crate::model::ListKey::MyTasks,
+            parent: None,
+            title: title.into(),
+            details: String::new(),
+            when: None,
+            deadline: None,
+            starred: false,
+            repeat: None,
+        }
+    }
+
+    /// How many operations of `uuid` the storage holds, sent or not.
+    async fn stored_ops<S: taskchampion::storage::Storage>(
+        s: &mut super::Store<S>,
+        uuid: Uuid,
+    ) -> usize {
+        s.replica.get_task_operations(uuid).await.unwrap().len()
+    }
+
+    #[cfg(feature = "native")]
+    async fn sqlite(dir: &std::path::Path) -> taskchampion::SqliteStorage {
+        use taskchampion::storage::AccessMode;
+        taskchampion::SqliteStorage::new(dir, AccessMode::ReadWrite, true)
+            .await
+            .unwrap()
+    }
+
+    async fn stores_no_history<S: taskchampion::storage::Storage>(mut b: super::Store<S>) {
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut a = mem_store(TZ).await;
+        let from_a = a.add_task(new_task("from a")).await.unwrap();
+        a.sync_with(&mut sa, false).await.unwrap();
+        let from_b = b.add_task(new_task("from b")).await.unwrap();
+        // Pulls and sends in one sync.
+        b.sync_with(&mut sb, false).await.unwrap();
+        a.sync_with(&mut sa, false).await.unwrap();
+        assert_eq!(b.index().tasks.len(), 2);
+        assert_eq!(a.index().tasks, b.index().tasks);
+        for id in [from_a, from_b] {
+            assert_eq!(stored_ops(&mut a, id.0).await, 0);
+            assert_eq!(stored_ops(&mut b, id.0).await, 0);
+        }
+        assert!(b.unsynced_operations().await.unwrap().is_empty());
+        // What was sent is undone by a new change, which goes out too.
+        assert!(b.undo().await.unwrap());
+        assert!(b.sync_with(&mut sb, false).await.unwrap().sent);
+        a.sync_with(&mut sa, false).await.unwrap();
+        assert_eq!(a.index().tasks, b.index().tasks);
+    }
+
+    /// Nothing reads the operations of earlier syncs, and on IndexedDB they
+    /// cost more than the rest of a sync.
+    #[tokio::test]
+    async fn a_sync_stores_no_history() {
+        stores_no_history(mem_store(TZ).await).await;
+        #[cfg(feature = "native")]
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let b = super::Store::open(sqlite(tmp.path()).await, TZ)
+                .await
+                .unwrap();
+            stores_no_history(b).await;
+        }
+    }
+
+    /// Operations from before this version stay where they are, and are
+    /// never sent again.
+    #[tokio::test]
+    #[cfg(feature = "native")]
+    async fn old_history_is_left_alone() {
+        use crate::store::Store;
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = Store::open(sqlite(tmp.path()).await, TZ).await.unwrap();
+        let old = s.add_task(new_task("old")).await.unwrap();
+        drop(s);
+        // As TaskChampion syncs by itself: it keeps the operations.
+        let mut raw = taskchampion::Replica::new(sqlite(tmp.path()).await);
+        raw.sync(&mut sa, false).await.unwrap();
+        let kept = raw.get_task_operations(old.0).await.unwrap().len();
+        assert!(kept > 0);
+        drop(raw);
+
+        let mut s = Store::open(sqlite(tmp.path()).await, TZ).await.unwrap();
+        let new = s.add_task(new_task("new")).await.unwrap();
+        let sent = shared.borrow().versions.len();
+        s.sync_with(&mut sa, false).await.unwrap();
+        s.sync_with(&mut sa, false).await.unwrap();
+        assert_eq!(shared.borrow().versions.len(), sent + 1);
+        assert_eq!(stored_ops(&mut s, old.0).await, kept);
+        assert_eq!(stored_ops(&mut s, new.0).await, 0);
+        let mut b = mem_store(TZ).await;
+        b.sync_with(&mut sb, false).await.unwrap();
+        assert_eq!(b.index().tasks, s.index().tasks);
+    }
+
+    #[tokio::test]
+    async fn a_failed_sync_keeps_the_unsent_edits() {
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut a = mem_store(TZ).await;
+        let mut b = mem_store(TZ).await;
+        a.add_task(new_task("from a")).await.unwrap();
+        a.sync_with(&mut sa, false).await.unwrap();
+        b.add_task(new_task("from b")).await.unwrap();
+        let unsent = b.unsynced_operations().await.unwrap();
+        shared.borrow_mut().fail_add = true;
+        b.sync_with(&mut sb, false).await.unwrap_err();
+        assert_eq!(b.unsynced_operations().await.unwrap(), unsent);
+        shared.borrow_mut().fail_add = false;
+        assert!(b.sync_with(&mut sb, false).await.unwrap().sent);
+        a.sync_with(&mut sa, false).await.unwrap();
+        assert_eq!(a.index().tasks.len(), 2);
+        assert_eq!(a.index().tasks, b.index().tasks);
+    }
+
+    /// Too many to take out one by one: TaskChampion marks them instead.
+    #[tokio::test]
+    async fn a_big_upload_still_completes() {
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut a = mem_store(TZ).await;
+        let mut b = mem_store(TZ).await;
+        for i in 0..40 {
+            a.add_task(new_task(&format!("t{i}"))).await.unwrap();
+        }
+        assert!(a.unsynced_operations().await.unwrap().len() > super::tap::REMOVE_AT_MOST);
+        a.sync_with(&mut sa, false).await.unwrap();
+        assert!(a.unsynced_operations().await.unwrap().is_empty());
+        assert!(!a.sync_with(&mut sa, false).await.unwrap().sent);
+        b.sync_with(&mut sb, false).await.unwrap();
+        assert_eq!(a.index().tasks, b.index().tasks);
+    }
+
+    #[tokio::test]
+    async fn a_sync_reads_the_tasks_once() {
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut a = mem_store(TZ).await;
+        let mut b = mem_store(TZ).await;
+        a.sync_with(&mut sa, false).await.unwrap();
+        b.sync_with(&mut sb, false).await.unwrap();
+
+        a.add_task(new_task("t")).await.unwrap();
+        let reads = full_reads(&a);
+        assert!(a.sync_with(&mut sa, false).await.unwrap().sent);
+        assert_eq!(full_reads(&a), reads + 1, "sending");
+        a.sync_with(&mut sa, false).await.unwrap();
+        assert_eq!(full_reads(&a), reads + 1, "nothing to do");
+        let reads = full_reads(&b);
+        assert!(b.sync_with(&mut sb, false).await.unwrap().changed);
+        assert_eq!(full_reads(&b), reads + 1, "receiving");
     }
 
     /// The migration after a sync is tried again by the next one, even when
@@ -1543,11 +1712,11 @@ mod tests {
     /// Every property the operations of `uuid` touched, with the latest
     /// timestamp of each.
     async fn stamps<S: taskchampion::storage::Storage>(
-        s: &mut super::Store<S>,
+        replica: &mut taskchampion::Replica<S>,
         uuid: Uuid,
     ) -> std::collections::HashMap<String, chrono::DateTime<chrono::Utc>> {
         let mut out = std::collections::HashMap::new();
-        for op in s.replica.get_task_operations(uuid).await.unwrap() {
+        for op in replica.get_task_operations(uuid).await.unwrap() {
             if let Operation::Update {
                 property,
                 timestamp,
@@ -1690,7 +1859,7 @@ mod tests {
             }
             assert!(!has_legacy_key(&data));
         }
-        let t = stamps(&mut b, t_details).await;
+        let t = stamps(&mut b.replica, t_details).await;
         assert_eq!(t["velvet_details"], chrono::DateTime::UNIX_EPOCH);
         b.sync_with(&mut s_b, false).await.unwrap();
         a.sync_with(&mut s_a, false).await.unwrap();
@@ -1820,8 +1989,12 @@ mod tests {
                 assert!(!has_legacy_key(&data), "{who}");
             }
         }
-        // What B didn't touch is still at the epoch.
-        let t = stamps(&mut b, t_kept).await;
+        // What B didn't touch is still at the epoch. A replica without Velvet
+        // keeps the operations it pulls.
+        let mut raw =
+            taskchampion::Replica::new(taskchampion::storage::inmemory::InMemoryStorage::new());
+        raw.sync(&mut s_b, false).await.unwrap();
+        let t = stamps(&mut raw, t_kept).await;
         assert_eq!(t["velvet_details"], chrono::DateTime::UNIX_EPOCH);
         let mut ra = a.export_all().await.unwrap();
         let mut rb = b.export_all().await.unwrap();
