@@ -22,6 +22,7 @@ import { useFlip } from "../motion/useFlip";
 import { clearOpenRequest, useOpenRequest, type OpenRequest } from "../reminders/openTask";
 import "../print.css";
 import { viewsLoaded } from "../state/EngineProvider";
+import type { RunMove } from "../state/useMoves";
 import { useRun } from "../state/useRun";
 import { CompletedSection } from "./CompletedSection";
 import { DateHeading } from "./DateHeading";
@@ -51,6 +52,8 @@ type Props = {
   summary?: ListSummary;
   /** Keyboard list moves, decided by the board (it knows which cards are shown). */
   onMoveList?(key: ListKey, action: ListMove): void;
+  /** Makes a move and shows it at once; none on the Starred card, whose tasks don't move. */
+  move?: RunMove;
 };
 
 export type ListMove = "up" | "down" | "top" | "bottom";
@@ -122,7 +125,7 @@ export const ListCard = memo(function ListCard(props: Props) {
 type ContentProps = Props & { cid: string; card: RefObject<HTMLElement | null> };
 
 /** The card's header, tasks and editors. */
-const CardContent = memo(function CardContent({ title, addLabel, list, open, completed, starred = false, lists, today, tz, summary, onMoveList, cid, card }: ContentProps) {
+const CardContent = memo(function CardContent({ title, addLabel, list, open, completed, starred = false, lists, today, tz, summary, onMoveList, move, cid, card }: ContentProps) {
   const run = useRun();
   const [editing, setEditing] = useState<Editing>(null);
   // Editors left with Enter whose save isn't done, newest first. One whose save failed stays, with its text.
@@ -241,14 +244,14 @@ const CardContent = memo(function CardContent({ title, addLabel, list, open, com
       move: starred
         ? undefined
         : (id, action) => {
-            if (!myOrder) return; // like dragging, keyboard moves only apply in My order
+            if (!myOrder || !move) return; // like dragging, keyboard moves only apply in My order
             const to = keyMove(openNow.current, id, action);
             if (!to) return;
             requestFocus(id);
-            void run({ MoveTask: { id, to } });
+            void move({ MoveTask: { id, to } });
           },
     }),
-    [starred, myOrder, run],
+    [starred, myOrder, move],
   );
 
   const onHeaderKey = (e: KeyboardEvent<HTMLElement>) => {

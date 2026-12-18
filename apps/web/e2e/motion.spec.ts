@@ -5,8 +5,9 @@ import type { Locator, Page } from "@playwright/test";
 import type { Command } from "../src/core/generated/Command";
 import type { CommandOutput } from "../src/core/generated/CommandOutput";
 import type { ListKey } from "../src/core/generated/ListKey";
+import type { ListView } from "../src/core/generated/ListView";
 import type { RepeatRule } from "../src/core/generated/RepeatRule";
-import { expect, openApp, pairedDevice, settle, test } from "./fixtures";
+import { expect, holdMoves, openApp, pairedDevice, settle, test } from "./fixtures";
 
 const exec = (page: Page, command: Command) => page.evaluate((c) => window.__velvet!.call<CommandOutput>({ op: "exec", command: c }), command);
 const sync = (page: Page) => page.evaluate(() => window.__velvet!.call({ op: "sync" }));
@@ -360,29 +361,7 @@ test("dropping a dragged row doesn't animate it twice", async ({ freshPage: page
 });
 
 test("a drop whose move lands late doesn't send the rows back first", async ({ freshPage: page }) => {
-  // Holds the MoveTask command on its way to the core until `__move.release()`, as a busy core would answer late.
-  await page.addInitScript(() => {
-    const held: (() => void)[] = [];
-    let holding = false;
-    for (const proto of [MessagePort.prototype, Worker.prototype] as { postMessage(m: unknown): void }[]) {
-      const post = proto.postMessage;
-      proto.postMessage = function (this: EventTarget, m: unknown) {
-        const command = (m as { op?: string; command?: object } | undefined)?.command;
-        if (holding && command && "MoveTask" in command) held.push(() => post.call(this, m));
-        else post.call(this, m);
-      };
-    }
-    Object.assign(window, {
-      __move: {
-        hold: () => void (holding = true),
-        release: () => {
-          holding = false;
-          held.splice(0).forEach((send) => send());
-        },
-      },
-    });
-  });
-  type W = { __move: { hold(): void; release(): void } };
+  const moves = await holdMoves(page);
   await openApp(page);
   await addShown(page, ["A", "B", "C"]);
   await settle(page);
@@ -395,14 +374,14 @@ test("a drop whose move lands late doesn't send the rows back first", async ({ f
   await page.mouse.move(s.x + 150, t.y + t.height * 0.7, { steps: 20 });
   await expect(row(c, "C").locator("xpath=ancestor-or-self::*[@data-drop-over]")).toHaveCount(1);
   await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
-  await page.evaluate(() => (window as unknown as W).__move.hold());
+  await moves.hold();
   await track(page);
   await page.mouse.up();
-  // Late, but well within the second the rows are kept for it (`DROP_HOLD`): a slow runner takes most of a second more
-  // to answer the move and draw it.
-  await page.waitForTimeout(150);
-  await page.evaluate(() => (window as unknown as W).__move.release());
+  // The rows take their new places while the move is still on its way (it can wait for a whole sync).
   await expect(rowTitles(c)).toHaveText(["B", "C", "A"]);
+  await settle(page);
+  await moves.release();
+  await expect.poll(() => page.evaluate(() => window.__velvet!.call<ListView>({ op: "listView", key: "MyTasks" })).then((v) => v.open.map((n) => n.task.title))).toEqual(["B", "C", "A"]);
   const fs = await frames(page);
   expect(fs.at(-1)!.order).toEqual(["B", "C", "A"]);
   // While the move is on its way and after it lands, each row only ever gets closer to its new place.
@@ -428,7 +407,7 @@ test("a drop that moves nothing slides the row back at once", async ({ freshPage
   await page.mouse.up();
   const fs = await frames(page, 600);
   expect(fs.at(-1)!.order).toEqual(["A", "B", "C"]);
-  // Back in its place well before the drop's 1 s fallback, and only ever getting closer.
+  // Back in its place soon, and only ever getting closer.
   const back = fs.findIndex((f) => Math.abs(f.tops.A! - s.y) < 0.5 && fs.slice(fs.indexOf(f)).every((g) => Math.abs(g.tops.A! - s.y) < 0.5));
   expect(back, fs.map((f) => (f.tops.A! - s.y).toFixed(1)).join(", ")).toBeGreaterThanOrEqual(0);
   expect(fs[back]!.t - fs[0]!.t).toBeLessThan(500);
