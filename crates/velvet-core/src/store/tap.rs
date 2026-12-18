@@ -19,7 +19,7 @@ use taskchampion::storage::{Storage, StorageTxn, TaskMap};
 use uuid::Uuid;
 
 /// How many sent operations [`TapTxn::sync_complete`] takes out one by one.
-pub(crate) const REMOVE_AT_MOST: usize = 100;
+pub(crate) const REMOVE_AT_MOST: usize = 50;
 
 type TcResult<T> = std::result::Result<T, taskchampion::Error>;
 
