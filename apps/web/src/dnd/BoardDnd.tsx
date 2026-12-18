@@ -82,7 +82,7 @@ export function BoardDnd({ views, lists, children }: Props) {
       overId: o.type === "task" ? String(over?.id) : null,
       sameCard,
       below: !!over && pointerY > over.rect.top + over.rect.height / 2,
-      dx: e.delta.x,
+      dx: sameCard ? e.delta.x : 0, // the way to another card says nothing about the depth
     });
     if (!to) return;
     const out = await run({ MoveTask: { id: String(active.id), to } });

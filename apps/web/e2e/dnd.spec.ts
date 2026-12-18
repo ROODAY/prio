@@ -102,6 +102,7 @@ test("drag to another card moves list", async ({ freshPage: page }) => {
   await expect(rowTitles(home)).toHaveText(["Stays", "Mover"]); // the rows are rendered before their positions are read
   await drag(page, row(home, "Mover"), row(errands, "Existing"), { yFrac: 0.8 });
   await expect(rowTitles(errands)).toHaveText(["Existing", "Mover"]);
+  await expect(row(errands, "Mover")).toHaveAttribute("data-depth", "0"); // the way to the right is no indent
   await expect(rowTitles(home)).toHaveText(["Stays"]);
   await expect(page.getByTestId("snackbar").filter({ hasText: "Task moved to Errands" })).toBeVisible();
   // Onto the card itself (below its rows) appends.
