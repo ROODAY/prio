@@ -8,6 +8,7 @@ mod undo;
 
 use crate::error::{Result, VelvetError};
 use crate::index::Index;
+use crate::join::{RemoteSummary, probe_remote_on};
 use crate::keys::{META_UUID, MODIFIED, SCHEMA_VERSION, STATUS, decode_ts, encode_ts, legacy};
 use crate::model::MetaRecord;
 use crate::record::{Record, force_meta_fields, parse_record, write_meta_fields};
@@ -146,6 +147,39 @@ impl<S: Storage> Store<S> {
     /// Today's date in the store's time zone.
     pub(crate) fn today(&self) -> chrono::NaiveDate {
         chrono::Utc::now().with_timezone(&self.tz).date_naive()
+    }
+
+    /// What `cfg`'s account holds on its server. The connection is left for
+    /// the sync that follows, so that the key is derived once.
+    pub(crate) async fn probe_remote(&mut self, cfg: &SyncConfig) -> Result<RemoteSummary> {
+        let mut connection = match self.connection.take() {
+            Some(c) if c.is_for(cfg) => c,
+            _ => Connection::open(cfg).await?,
+        };
+        let remote = probe_remote_on(connection.start_sync()).await?;
+        self.connection = Some(connection);
+        Ok(remote)
+    }
+
+    /// Lets go of a connection [`Store::probe_remote`] left, where none is
+    /// kept between syncs.
+    pub(crate) fn release_connection(&mut self) {
+        if !self.keep_connection {
+            self.connection = None;
+        }
+    }
+
+    pub(crate) fn take_connection(&mut self) -> Option<Connection> {
+        self.connection.take()
+    }
+
+    pub(crate) fn hand_connection(&mut self, connection: Option<Connection>) {
+        self.connection = connection;
+    }
+
+    /// Whether the settings are the only record here.
+    pub(crate) async fn holds_only_settings(&mut self) -> Result<bool> {
+        Ok(self.own_records(&HashSet::new()).await?.is_empty())
     }
 
     /// Syncs with the server. A failed sync leaves local data intact; the index
@@ -1091,6 +1125,34 @@ mod tests {
         assert_eq!(b.index().tasks, s.index().tasks);
     }
 
+    /// What a join on a new device relies on: a bare store counts as empty, so
+    /// it starts from the snapshot and replays only what came after it.
+    #[tokio::test]
+    async fn a_bare_store_starts_from_the_snapshot() {
+        use taskchampion::storage::inmemory::InMemoryStorage;
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        shared.borrow_mut().wants_snapshots = true;
+        let mut a = mem_store(TZ).await;
+        for i in 0..5 {
+            a.add_task(new_task(&format!("t{i}"))).await.unwrap();
+            a.sync_with(&mut sa, false).await.unwrap();
+        }
+        shared.borrow_mut().wants_snapshots = false;
+        a.add_task(new_task("later")).await.unwrap();
+        a.sync_with(&mut sa, false).await.unwrap();
+
+        shared.borrow_mut().pulled = 0;
+        let mut b = super::Store::open_bare(InMemoryStorage::new(), TZ)
+            .await
+            .unwrap();
+        b.sync_with(&mut sb, false).await.unwrap();
+        assert_eq!(shared.borrow().pulled, 1);
+        assert_eq!(b.index(), a.index());
+        assert!(b.unsynced_operations().await.unwrap().is_empty());
+    }
+
     #[tokio::test]
     async fn a_failed_sync_keeps_the_unsent_edits() {
         let shared = Rc::new(RefCell::new(Shared::default()));
@@ -1354,6 +1416,10 @@ mod tests {
         versions: Vec<(VersionId, VersionId, HistorySegment)>,
         pub(super) fail_add: bool,
         pub(super) lose_answer: bool,
+        snapshot: Option<(VersionId, Snapshot)>,
+        wants_snapshots: bool,
+        /// How many versions were handed out.
+        pulled: usize,
     }
     pub(super) struct FakeServer(pub(super) Rc<RefCell<Shared>>);
 
@@ -1380,15 +1446,18 @@ mod tests {
             if s.lose_answer {
                 return Err(taskchampion::Error::Server("no answer".into()));
             }
-            Ok((AddVersionResult::Ok(id), SnapshotUrgency::None))
+            let urgency = if s.wants_snapshots {
+                SnapshotUrgency::High
+            } else {
+                SnapshotUrgency::None
+            };
+            Ok((AddVersionResult::Ok(id), urgency))
         }
         async fn get_child_version(&mut self, parent: VersionId) -> Result<GetVersionResult> {
-            Ok(self
-                .0
-                .borrow()
-                .versions
-                .iter()
-                .find(|v| v.1 == parent)
+            let mut s = self.0.borrow_mut();
+            let found = s.versions.iter().find(|v| v.1 == parent).cloned();
+            s.pulled += usize::from(found.is_some());
+            Ok(found
                 .map(|v| GetVersionResult::Version {
                     version_id: v.0,
                     parent_version_id: v.1,
@@ -1396,11 +1465,12 @@ mod tests {
                 })
                 .unwrap_or(GetVersionResult::NoSuchVersion))
         }
-        async fn add_snapshot(&mut self, _: VersionId, _: Snapshot) -> Result<()> {
+        async fn add_snapshot(&mut self, v: VersionId, snapshot: Snapshot) -> Result<()> {
+            self.0.borrow_mut().snapshot = Some((v, snapshot));
             Ok(())
         }
         async fn get_snapshot(&mut self) -> Result<Option<(VersionId, Snapshot)>> {
-            Ok(None)
+            Ok(self.0.borrow().snapshot.clone())
         }
         async fn latest_version_id(&mut self) -> Result<VersionId> {
             Ok(self
