@@ -897,6 +897,8 @@ type EndFrame = { t: number; last: number; done: { top: number; bottom: number }
 /** Records each frame of My Tasks: the bottom of its last row as drawn, the Completed button's top and bottom, and the card's bottom. */
 async function trackEnd(page: Page) {
   await settle(page);
+  // Not only the rows: what follows them may still be sliding from the test's own setup.
+  await page.waitForFunction(() => document.querySelector('section[aria-label="My Tasks"]')!.getAnimations({ subtree: true }).length === 0);
   await watchEnding(page);
   await page.evaluate(() => {
     const frames: EndFrame[] = [];
