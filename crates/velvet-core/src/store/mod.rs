@@ -199,6 +199,26 @@ impl<S: Storage> Store<S> {
         out
     }
 
+    /// [`Store::sync`] for a device that never synced: the account's data takes
+    /// the place of its settings, which are never sent. `None`, with nothing
+    /// changed, when it holds anything else.
+    pub(crate) async fn sync_in_place_of_settings(
+        &mut self,
+        cfg: &SyncConfig,
+    ) -> Result<Option<SyncOutcome>> {
+        self.seen.holds_more.store(false, Ordering::Relaxed);
+        self.seen.drops_settings.store(true, Ordering::Relaxed);
+        let out = self.sync(cfg).await;
+        self.seen.drops_settings.store(false, Ordering::Relaxed);
+        if self.seen.holds_more.swap(false, Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let out = out?;
+        // What was undoable here is gone.
+        self.history = undo::History::new();
+        Ok(Some(out))
+    }
+
     /// [`Store::sync`], plus the first version this sync uploaded with the
     /// nil parent, if the server accepted one (even when the sync then
     /// failed).
@@ -1153,6 +1173,91 @@ mod tests {
         assert!(b.unsynced_operations().await.unwrap().is_empty());
     }
 
+    /// A device that never synced has only its settings, here with a new name.
+    async fn joins_in_place<S: taskchampion::storage::Storage>(storage: S) {
+        use crate::model::ListKey;
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        shared.borrow_mut().wants_snapshots = true;
+        let mut a = mem_store(TZ).await;
+        a.add_task(new_task("one")).await.unwrap();
+        a.sync_with(&mut sa, false).await.unwrap();
+        shared.borrow_mut().wants_snapshots = false;
+        for title in ["two", "three"] {
+            a.add_task(new_task(title)).await.unwrap();
+            a.sync_with(&mut sa, false).await.unwrap();
+        }
+
+        let mut b = super::Store::open(storage, TZ).await.unwrap();
+        b.rename_list(&ListKey::MyTasks, "Mine").await.unwrap();
+        let (index, ops) = (b.index_arc(), b.unsynced_operations().await.unwrap());
+        // It fails after the snapshot and a version: all of it is undone.
+        shared.borrow_mut().pulled = 0;
+        shared.borrow_mut().fail_after = Some(1);
+        b.seen
+            .drops_settings
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(b.sync_with(&mut sb, false).await.is_err());
+        assert_eq!(*b.index_arc(), *index);
+        assert_eq!(b.unsynced_operations().await.unwrap(), ops);
+
+        shared.borrow_mut().pulled = 0;
+        shared.borrow_mut().fail_after = None;
+        b.seen
+            .drops_settings
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        b.sync_with(&mut sb, false).await.unwrap();
+        assert_eq!(shared.borrow().pulled, 2, "from the snapshot");
+        assert_eq!(b.index(), a.index());
+        assert_eq!(shared.borrow().versions.len(), 3, "nothing was sent");
+        assert!(b.unsynced_operations().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_new_device_syncs_in_place_of_its_settings() {
+        use taskchampion::storage::inmemory::InMemoryStorage;
+        joins_in_place(InMemoryStorage::new()).await;
+        #[cfg(feature = "native")]
+        {
+            use taskchampion::{SqliteStorage, storage::AccessMode};
+            let tmp = tempfile::tempdir().unwrap();
+            let s = SqliteStorage::new(tmp.path(), AccessMode::ReadWrite, true);
+            joins_in_place(s.await.unwrap()).await;
+        }
+    }
+
+    /// Another process (`velvet add` during `velvet login`) adds a task once
+    /// this one has looked: the sync sees it and leaves everything alone.
+    #[cfg(feature = "native")]
+    #[tokio::test]
+    async fn a_task_added_meanwhile_is_not_replaced() {
+        use taskchampion::{SqliteStorage, storage::AccessMode};
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let mut sa: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut sb: Box<dyn Server> = Box::new(FakeServer(shared.clone()));
+        let mut a = mem_store(TZ).await;
+        a.add_task(new_task("theirs")).await.unwrap();
+        a.sync_with(&mut sa, false).await.unwrap();
+
+        let tmp = tempfile::tempdir().unwrap();
+        let open = || SqliteStorage::new(tmp.path(), AccessMode::ReadWrite, true);
+        let mut b = super::Store::open(open().await.unwrap(), TZ).await.unwrap();
+        assert!(b.holds_only_settings().await.unwrap());
+        let mut other = super::Store::open(open().await.unwrap(), TZ).await.unwrap();
+        let mine = other.add_task(new_task("mine")).await.unwrap();
+
+        b.seen
+            .drops_settings
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(b.sync_with(&mut sb, false).await.is_err());
+        assert!(b.seen.holds_more.load(std::sync::atomic::Ordering::Relaxed));
+        // The usual sync then keeps both.
+        b.sync_with(&mut sb, false).await.unwrap();
+        assert_eq!(b.index().tasks.len(), 2);
+        assert!(b.index().tasks.contains_key(&mine));
+    }
+
     #[tokio::test]
     async fn a_failed_sync_keeps_the_unsent_edits() {
         let shared = Rc::new(RefCell::new(Shared::default()));
@@ -1413,6 +1518,8 @@ mod tests {
     /// or to take them and fail before it answers.
     #[derive(Default)]
     pub(super) struct Shared {
+        /// Fails once this many versions were handed out.
+        fail_after: Option<usize>,
         versions: Vec<(VersionId, VersionId, HistorySegment)>,
         pub(super) fail_add: bool,
         pub(super) lose_answer: bool,
@@ -1455,6 +1562,9 @@ mod tests {
         }
         async fn get_child_version(&mut self, parent: VersionId) -> Result<GetVersionResult> {
             let mut s = self.0.borrow_mut();
+            if s.fail_after.is_some_and(|n| s.pulled >= n) {
+                return Err(taskchampion::Error::Server("pull failed".into()));
+            }
             let found = s.versions.iter().find(|v| v.1 == parent).cloned();
             s.pulled += usize::from(found.is_some());
             Ok(found

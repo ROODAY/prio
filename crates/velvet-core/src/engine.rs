@@ -1020,19 +1020,35 @@ where
     }
 
     // The account's data replaces what is here: there is nothing here to
-    // keep, or it is to be discarded. It is pulled into an empty replica, so
-    // TaskChampion starts from the server's snapshot instead of replaying
-    // every version, and this device's default settings are never sent. Only
-    // for an account with current settings: the steps below also see to one
-    // that has none or old ones.
+    // keep, or it is to be discarded. TaskChampion then starts from the
+    // server's snapshot instead of replaying every version, and this device's
+    // settings are never sent. Only for an account with current settings: the
+    // steps below also see to one that has none or old ones.
     let current = |m: &MetaRecord| m.schema == crate::keys::SCHEMA_VERSION;
+    let current = remote.meta.as_ref().is_some_and(current);
+    // Never synced: it happens within the sync, without moving the data aside,
+    // as another process (`velvet add`) may be at work.
+    if current && mode.is_none() && last.is_none() {
+        let synced = match store.holds_only_settings().await {
+            Ok(true) => store.sync_in_place_of_settings(cfg).await,
+            Ok(false) => Ok(None),
+            Err(e) => Err(e),
+        };
+        match synced {
+            Ok(None) => {}
+            Ok(Some(_)) => {
+                let out = changed(&store);
+                return (Some(store), Ok(out));
+            }
+            Err(e) => return (Some(store), Err(e)),
+        }
+    }
     let replaces = match mode {
-        _ if !remote.meta.as_ref().is_some_and(current) => Ok(false),
+        _ if !current => Ok(false),
         Some(JoinMode::KeepRemote) => Ok(true),
         Some(_) => Ok(false),
-        None if last.is_some() && own_has => Ok(false),
-        None if last.is_some() => store.has_unsynced_ops().await.map(|pending| !pending),
-        None => store.holds_only_settings().await,
+        None if last.is_none() || own_has => Ok(false),
+        None => store.has_unsynced_ops().await.map(|pending| !pending),
     };
     let replaces = match replaces {
         Ok(r) => r,
@@ -3302,30 +3318,6 @@ mod tests {
             assert!(b.sync(k.config(false)).await.unwrap().sent);
             s.sync(k.config(false)).await.unwrap();
             assert!(live_ids(&s).contains(&mine.0));
-        }
-    }
-
-    #[cfg(feature = "native")]
-    #[tokio::test]
-    async fn a_failed_first_join_changes_nothing() {
-        let Some(srv) = crate::test_support::spawn_velvet_server() else {
-            return;
-        };
-        for sqlite in [false, true] {
-            let (k, _s, s_ids) = account(&srv).await;
-            let (dir, b) = device(sqlite).await;
-            let before = b.snapshot();
-            let err = b
-                .join_failing_at(k.config(false), None, None, "after_pull")
-                .await
-                .unwrap_err();
-            // The sync's own error, which the apps tell apart by kind.
-            let injected = "injected failure at after_pull";
-            assert_eq!(err, crate::VelvetError::Storage(injected.into()));
-            assert_eq!(*b.snapshot(), *before);
-            assert_clean(&dir);
-            b.join(k.config(false), None, None).await.unwrap();
-            assert_eq!(live_ids(&b), s_ids.iter().map(|t| t.0).collect());
         }
     }
 

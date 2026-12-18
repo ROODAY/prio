@@ -7,6 +7,7 @@
 //! for the count, and the transaction copies the operations it reads out.
 //! The same code works on SQLite, IndexedDB and memory.
 
+use crate::keys::META_UUID;
 use async_trait::async_trait;
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
@@ -40,6 +41,11 @@ pub(crate) struct Seen {
     /// The last sync to get to its end had nothing to send and pulled
     /// nothing (see [`TapTxn::sync_complete`]).
     pub(crate) idle_sync: AtomicBool,
+    /// Set for a sync that takes an account's data in place of this device's
+    /// settings (see [`TapTxn::drop_settings`]).
+    pub(crate) drops_settings: AtomicBool,
+    /// That sync was refused: there was more here than the settings.
+    pub(crate) holds_more: AtomicBool,
     /// How often every record was read, and a sync was finished.
     #[cfg(test)]
     pub(crate) full_reads: AtomicUsize,
@@ -118,6 +124,40 @@ impl TapTxn<'_> {
         if matches!(*want, Want::Armed) {
             *want = Want::Got(ops.to_vec());
         }
+    }
+
+    /// Takes out the settings record of a replica that never synced, with its
+    /// operations, so that TaskChampion finds it empty and starts from the
+    /// server's snapshot. In the sync's own transaction: a sync that fails
+    /// puts them back, and another process can't add anything in between.
+    async fn drop_settings(&mut self) -> TcResult<()> {
+        let ops = self.inner.unsynced_operations().await?;
+        let of_settings = |op: &Operation| match op {
+            Operation::Create { uuid }
+            | Operation::Delete { uuid, .. }
+            | Operation::Update { uuid, .. } => *uuid == META_UUID,
+            Operation::UndoPoint => true,
+        };
+        if !self.inner.base_version().await?.is_nil()
+            || !ops.iter().all(of_settings)
+            || self
+                .inner
+                .all_task_uuids()
+                .await?
+                .iter()
+                .any(|u| *u != META_UUID)
+        {
+            self.seen.holds_more.store(true, Ordering::Relaxed);
+            return Err(taskchampion::Error::Database(
+                "this device holds more than its settings".into(),
+            ));
+        }
+        self.wrote = true;
+        for op in ops.into_iter().rev() {
+            self.inner.remove_operation(op).await?;
+        }
+        self.inner.delete_task(META_UUID).await?;
+        Ok(())
     }
 
     async fn pass_on_held(&mut self) -> TcResult<()> {
@@ -248,6 +288,10 @@ impl StorageTxn for TapTxn<'_> {
         Ok(())
     }
     async fn is_empty(&mut self) -> TcResult<bool> {
+        if self.seen.drops_settings.swap(false, Ordering::Relaxed) {
+            self.pass_on_held().await?;
+            self.drop_settings().await?;
+        }
         // It reads every task to find out; a replica that synced isn't empty.
         if !self.inner.base_version().await?.is_nil() {
             return Ok(false);
