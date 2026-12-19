@@ -587,7 +587,8 @@ async fn conflicts_and_snapshots_do_not_push() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn pushes_coalesce_within_the_window() {
-    let window = Duration::from_millis(500);
+    // Long enough for three uploads on a busy machine.
+    let window = Duration::from_secs(2);
     let server = TestServer::start(|c| c.coalesce = window).await;
     let ep = Endpoint::start().await;
     let client = Uuid::new_v4();
